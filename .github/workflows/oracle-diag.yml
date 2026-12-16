@@ -1,0 +1,31 @@
+name: oracle-diag
+
+# 唯讀診斷：查免費機型的「可用容量」與限額（不會建立任何資源）
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install OCI CLI
+        run: python3 -m pip install --quiet --upgrade oci-cli
+
+      - name: limits
+        env:
+          OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
+          OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
+          OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
+          OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
+          OCI_CLI_REGION: ap-tokyo-1
+        run: |
+          COMP="ocid1.tenancy.oc1..aaaaaaaa5ngklepjs22h4iglr5r5p4qn2v3i37ef27ftsp4xfdbjvcufuh5a"
+          AD="QzKy:AP-TOKYO-1-AD-1"
+          for L in standard-a1-core standard-a1-memory standard-e2-micro-core; do
+            echo "== $L =="
+            oci limits resource-availability get --service-name compute --limit-name "$L" \
+              --compartment-id "$COMP" --availability-domain "$AD" 2>&1 | tail -8
+          done
