@@ -90,14 +90,14 @@ jobs:
             if try_launch VM.Standard.E2.1.Micro "$IMG_X86" ""; then break; fi
 
             # 每 20 輪確認一次是不是別的 run 已經開成功了
-            if [ $((i % 20)) -eq 0 ]; then
+            if [ $((i % 10)) -eq 0 ]; then
               EXIST=$(find_existing)
               if [ -n "$EXIST" ] && [ "$EXIST" != "[]" ]; then
                 echo "ALREADY_EXISTS $EXIST"; exit 0
               fi
             fi
             echo "try $i: NO_CAPACITY $(date -u +%H:%M:%SZ)"
-            sleep 50
+            sleep 20
           done
 
           if [ -z "$INSTANCE" ]; then
