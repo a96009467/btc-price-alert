@@ -1,0 +1,22 @@
+name: oracle-vnic
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: python3 -m pip install --quiet --upgrade oci-cli
+      - env:
+          OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
+          OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
+          OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
+          OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
+          OCI_CLI_REGION: ap-tokyo-1
+        run: |
+          INST=ocid1.instance.oc1.ap-tokyo-1.anxhiljrdl6zdgacoc5jkzyjlc7omelfvlc4hxt45oyzwcebsplnbus3whma
+          echo "== vnics =="
+          oci compute instance list-vnics --instance-id "$INST" 2>&1 | head -40
+          echo "== attachments =="
+          oci compute vnic-attachment list --compartment-id ocid1.tenancy.oc1..aaaaaaaa5ngklepjs22h4iglr5r5p4qn2v3i37ef27ftsp4xfdbjvcufuh5a --instance-id "$INST" 2>&1 | head -30
