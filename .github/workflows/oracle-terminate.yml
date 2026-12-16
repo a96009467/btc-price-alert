@@ -34,7 +34,13 @@ jobs:
           oci compute instance get --instance-id "$INST" --query 'data."lifecycle-state"' --raw-output 2>&1
 
           echo "== terminating =="
-          oci compute instance terminate --instance-id "$INST" --force --wait-for-state TERMINATED 2>&1 | tail -5
+          oci compute instance terminate --instance-id "$INST" --force 2>&1 | tail -5
+          for w in $(seq 1 30); do
+            sleep 10
+            ST=$(oci compute instance get --instance-id "$INST" --query 'data."lifecycle-state"' --raw-output 2>/dev/null)
+            echo "  state=$ST"
+            [ "$ST" = "TERMINATED" ] && break
+          done
 
           echo "== after =="
           oci compute instance get --instance-id "$INST" --query 'data."lifecycle-state"' --raw-output 2>&1
