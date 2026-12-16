@@ -1,8 +1,12 @@
 name: oracle-launch
 
+# 雲端搶機：一輪在 GitHub runner 上連續重試約 5.5 小時（每 70 秒試一次），
+# 不再依賴任何人的電腦、也不依賴 Cloud Shell 分頁。
+# schedule 只是「補充下一棒」，就算 GitHub 排程延遲一兩個小時也不影響，
+# 因為單輪本身就跑 5.5 小時。
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -14,12 +18,12 @@ concurrency:
 jobs:
   launch:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 355
     steps:
       - name: Install OCI CLI
         run: python3 -m pip install --quiet --upgrade oci-cli
 
-      - name: Try to launch btc-monitor
+      - name: Keep trying to launch btc-monitor
         env:
           OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
           OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
@@ -37,24 +41,20 @@ jobs:
           IMG_ARM="ocid1.image.oc1.ap-tokyo-1.aaaaaaaaerqta5e3mscyrafjgrcufb6mhlblmlufktavpa6l7eh7p25cyevq"
           SSH_PUB="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP5EUwwRKz4Ky+fOl0B5eEqvmu2sFXS5lHOndAjJxqid btc-monitor"
 
-          echo "== check existing =="
-          EXIST=$(oci compute instance list --compartment-id "$COMP" --display-name btc-monitor \
-            --query 'data[?"lifecycle-state"!=`TERMINATED`].id' --raw-output 2>/dev/null)
-          echo "existing=$EXIST"
-          if [ -n "$EXIST" ] && [ "$EXIST" != "[]" ]; then
-            echo "ALREADY_EXISTS $EXIST"
-            exit 0
-          fi
-
           echo "$OCI_INIT_B64" | base64 -d > /tmp/ud.yaml
-          wc -c /tmp/ud.yaml
           printf '%s' "$SSH_PUB" > /tmp/key.pub
+          python3 -c "import json,base64;ud=base64.b64encode(open('/tmp/ud.yaml','rb').read()).decode();open('/tmp/meta.json','w').write(json.dumps({'ssh_authorized_keys':open('/tmp/key.pub').read().strip(),'user_data':ud}))"
+          echo "cloud-init ready: $(wc -c < /tmp/ud.yaml) bytes"
 
-          python3 -c "import json,base64;ud=base64.b64encode(open('/tmp/ud.yaml','rb').read()).decode();open('/tmp/meta.json','w').write(json.dumps({'ssh_authorized_keys':open('/tmp/key.pub').read().strip(),'user_data':ud}));print('meta.json bytes:',len(open('/tmp/meta.json').read()))"
+          INSTANCE=""
+
+          find_existing() {
+            oci compute instance list --compartment-id "$COMP" --display-name btc-monitor \
+              --query 'data[?"lifecycle-state"!=`TERMINATED`].id' --raw-output 2>/dev/null
+          }
 
           try_launch() {
             shape="$1"; img="$2"; cfg="$3"
-            echo "== try $shape =="
             if [ -n "$cfg" ]; then
               OUT=$(oci compute instance launch --compartment-id "$COMP" --availability-domain "$AD" \
                 --shape "$shape" --shape-config "$cfg" --image-id "$img" --subnet-id "$SUB" \
@@ -66,19 +66,52 @@ jobs:
                 --assign-public-ip true --display-name btc-monitor \
                 --metadata file:///tmp/meta.json --query 'data.id' --raw-output 2>&1)
             fi
-            echo "$OUT" | tail -2
             case "$OUT" in
-              ocid1.instance*) echo "LAUNCHED $OUT"; return 0 ;;
+              ocid1.instance*) echo "LAUNCHED $shape -> $OUT"; INSTANCE="$OUT"; return 0 ;;
+            esac
+            case "$OUT" in
+              *Out\ of\ host\ capacity*|*"Out of host capacity"*) echo "  $shape: no capacity" ;;
+              *) echo "  $shape: $(echo "$OUT" | tail -2 | tr '\n' ' ')" ;;
             esac
             return 1
           }
 
-          for r in 1 2; do
-            echo "---- round $r ----"
-            if try_launch VM.Standard.A1.Flex "$IMG_ARM" '{"ocpus":1,"memoryInGBs":6}'; then exit 0; fi
-            if try_launch VM.Standard.E2.1.Micro "$IMG_X86" ""; then exit 0; fi
-            sleep 20
+          EXIST=$(find_existing)
+          if [ -n "$EXIST" ] && [ "$EXIST" != "[]" ]; then
+            echo "ALREADY_EXISTS $EXIST"; exit 0
+          fi
+
+          DEADLINE=$(( $(date -u +%s) + 19800 ))
+          i=0
+          while [ "$(date -u +%s)" -lt "$DEADLINE" ]; do
+            i=$((i+1))
+            if try_launch VM.Standard.A1.Flex "$IMG_ARM" '{"ocpus":1,"memoryInGBs":6}'; then break; fi
+            if try_launch VM.Standard.E2.1.Micro "$IMG_X86" ""; then break; fi
+
+            # 每 20 輪確認一次是不是別的 run 已經開成功了
+            if [ $((i % 20)) -eq 0 ]; then
+              EXIST=$(find_existing)
+              if [ -n "$EXIST" ] && [ "$EXIST" != "[]" ]; then
+                echo "ALREADY_EXISTS $EXIST"; exit 0
+              fi
+            fi
+            echo "try $i: NO_CAPACITY $(date -u +%H:%M:%SZ)"
+            sleep 50
           done
 
-          echo "NO_CAPACITY_THIS_ROUND"
-          exit 0
+          if [ -z "$INSTANCE" ]; then
+            echo "LOOP_TIME_UP_WITHOUT_CAPACITY (tries=$i)"
+            exit 0
+          fi
+
+          echo "== waiting for instance to be RUNNING =="
+          for w in $(seq 1 60); do
+            ST=$(oci compute instance get --instance-id "$INSTANCE" --query 'data."lifecycle-state"' --raw-output 2>/dev/null)
+            echo "  state=$ST"
+            [ "$ST" = "RUNNING" ] && break
+            sleep 10
+          done
+
+          VNIC=$(oci compute instance list-vnics --instance-id "$INSTANCE" --query 'data[0]."public-ip"' --raw-output 2>/dev/null)
+          echo "PUBLIC_IP=$VNIC"
+          echo "INSTANCE_ID=$INSTANCE"
