@@ -1,15 +1,16 @@
 name: BTC 價格監控
 
-# 定時任務：每1分鐘運行一次（由 cron-job.org 觸發）
+# 全雲端版：cron-job.org 每分鐘 call workflow_dispatch 叫醒這個 job，
+# 但真正「開始一輪監控」的節奏由 state.json 的 next_start_at 決定（每 6 分鐘一輪）。
+# 沒到時間的 run 會在幾秒內自行退出並釋放 concurrency，不會排隊堆積。
 on:
   schedule:
-    - cron: "*/3 * * * *"
+    - cron: "*/3 * * * *"   # 兜底；正常由 cron-job.org 觸發
   workflow_dispatch:
 
 permissions:
   contents: write
 
-# 防止並發 run 同時讀寫 state.json（run 內有 30 秒雙採樣，需排隊）
 concurrency:
   group: btc-monitor
   cancel-in-progress: false
@@ -17,6 +18,7 @@ concurrency:
 jobs:
   monitor:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: 取出程式碼
         uses: actions/checkout@v4
@@ -26,27 +28,26 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: 安裝相依套件
-        run: pip install requests
-
-      - name: 執行 BTC 價格監控
+      - name: 執行 BTC 監控（每 5 秒取價，一輪 5 分 40 秒）
+        timeout-minutes: 15
         env:
           BARK_KEY: ${{ secrets.BARK_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-        run: python btc_monitor.py
+        run: python btc_monitor_live.py --state state.json --loop-seconds 340 --gap 360
 
       - name: 將最新狀態推回倉庫
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          # 先保留本次算出的 state.json，避免 pull/rebase 產生衝突標記把檔案寫壞
-          cp state.json /tmp/state_new.json
+          # 先保留本次算出的 state.json，避免 pull/rebase 衝突把檔案寫壞
+          if [ -f state.json ]; then cp state.json /tmp/state_new.json; fi
           for i in 1 2 3 4 5; do
             git fetch origin main
             git reset --hard origin/main
-            cp /tmp/state_new.json state.json
-            git add state.json
+            if [ -f /tmp/state_new.json ]; then cp /tmp/state_new.json state.json; fi
+            git add state.json 2>/dev/null || true
             if git diff --staged --quiet; then
               echo "狀態無變化，結束"
               exit 0
