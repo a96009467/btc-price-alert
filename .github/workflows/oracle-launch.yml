@@ -50,13 +50,7 @@ jobs:
           wc -c /tmp/ud.yaml
           printf '%s' "$SSH_PUB" > /tmp/key.pub
 
-          python3 - <<'PY'
-import json, base64
-ud = base64.b64encode(open('/tmp/ud.yaml','rb').read()).decode()
-key = open('/tmp/key.pub').read().strip()
-json.dump({"ssh_authorized_keys": key, "user_data": ud}, open('/tmp/meta.json','w'))
-print("meta.json bytes:", len(open('/tmp/meta.json').read()))
-PY
+          python3 -c "import json,base64;ud=base64.b64encode(open('/tmp/ud.yaml','rb').read()).decode();open('/tmp/meta.json','w').write(json.dumps({'ssh_authorized_keys':open('/tmp/key.pub').read().strip(),'user_data':ud}));print('meta.json bytes:',len(open('/tmp/meta.json').read()))"
 
           try_launch() {
             shape="$1"; img="$2"; cfg="$3"
