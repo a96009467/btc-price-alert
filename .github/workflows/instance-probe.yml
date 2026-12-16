@@ -29,12 +29,12 @@ jobs:
           OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
           OCI_CLI_REGION: ap-tokyo-1
         run: |
-          set -uo pipefail
+          set +e
           COMP="ocid1.tenancy.oc1..aaaaaaaa5ngklepjs22h4iglr5r5p4qn2v3i37ef27ftsp4xfdbjvcufuh5a"
           INST="ocid1.instance.oc1.ap-tokyo-1.anxhiljrdl6zdgackpk26mhip7xkk6pxdattsmjr376bfnfm7ktdvhcmo7gq"
 
           echo "== agent plugins =="
-          oci instance-agent plugin list --compartment-id "$COMP" --instance-id "$INST" \
+          oci instance-agent plugin list --compartment-id "$COMP" --instanceagent-id "$INST" \
             --query 'data[].name' --raw-output 2>&1 | head -20
 
           python3 -c "import json;t=open('oracle/instance-probe.sh',encoding='utf-8').read().split(chr(10),1)[1];json.dump({'commandType':'SHELL','source':{'sourceType':'TEXT','text':t},'output':{'outputType':'TEXT'}},open('/tmp/cmd.json','w'));print('cmd.json bytes:',len(open('/tmp/cmd.json').read()))"
