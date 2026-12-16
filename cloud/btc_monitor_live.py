@@ -5,9 +5,9 @@ BTC 實時價格監控（常駐版 / 5 秒粒度）
 
 特色
 - 每 5 秒取一次價，5 秒窗口才有真數據可算（GitHub Actions 版做不到）
-- 6 條警報：5秒+100、10秒+100、30秒+150、1分+200、2分+300、3分+400
+- 7 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+200、2分+300、3分+400
 - 只推送「上漲」，下跌完全不觸發
-- 全部 critical（手機靜音也會響），6 種 Bark 鈴聲互不重複且都是內建音效
+- 全部 critical（手機靜音也會響），7 種 Bark 鈴聲互不重複且都是內建音效
 - 三通道同時推：Bark / ntfy / Discord
 - 零第三方依賴（只用 Python 標準庫），Windows / Linux / macOS 都能跑
 
@@ -68,10 +68,11 @@ TZ = timezone(timedelta(hours=8))
 ALERTS = [
     {"key": "5s",   "seconds": 5,   "thresh": 100, "sound": "keys",  "group": "5秒暴漲",   "emoji": "⚡", "label": "5秒",  "word": "急漲", "tags": "zap",              "okx": True},
     {"key": "10s",  "seconds": 10,  "thresh": 100, "sound": "ping",  "group": "10秒暴漲",  "emoji": "💥", "label": "10秒", "word": "急漲", "tags": "boom",             "okx": True},
-    {"key": "30s",  "seconds": 30,  "thresh": 150, "sound": "pulse", "group": "30秒劇烈波動", "emoji": "🚨", "label": "30秒", "word": "急漲", "tags": "rotating_light",   "okx": True},
-    {"key": "1m",   "seconds": 60,  "thresh": 200, "sound": "chime", "group": "1分鐘波動",  "emoji": "🔔", "label": "1分鐘", "word": "急漲", "tags": "alarm_clock",      "okx": True},
-    {"key": "2m",   "seconds": 120, "thresh": 300, "sound": "glass", "group": "2分鐘波動",  "emoji": "📈", "label": "2分鐘", "word": "急漲", "tags": "chart_increasing", "okx": True},
-    {"key": "3m",   "seconds": 180, "thresh": 400, "sound": "alarm", "group": "3分鐘劇烈波動", "emoji": "🚀", "label": "3分鐘", "word": "猛漲", "tags": "rocket",           "okx": True},
+    {"key": "15s",  "seconds": 15,  "thresh": 100, "sound": "pulse", "group": "15秒暴漲",  "emoji": "🔥", "label": "15秒", "word": "急漲", "tags": "fire",             "okx": True},
+    {"key": "30s",  "seconds": 30,  "thresh": 150, "sound": "chime", "group": "30秒劇烈波動", "emoji": "🚨", "label": "30秒", "word": "急漲", "tags": "rotating_light",   "okx": True},
+    {"key": "1m",   "seconds": 60,  "thresh": 200, "sound": "glass", "group": "1分鐘波動",  "emoji": "🔔", "label": "1分鐘", "word": "急漲", "tags": "alarm_clock",      "okx": True},
+    {"key": "2m",   "seconds": 120, "thresh": 300, "sound": "alarm", "group": "2分鐘波動",  "emoji": "📈", "label": "2分鐘", "word": "急漲", "tags": "chart_increasing", "okx": True},
+    {"key": "3m",   "seconds": 180, "thresh": 400, "sound": "horn",  "group": "3分鐘劇烈波動", "emoji": "🚀", "label": "3分鐘", "word": "猛漲", "tags": "rocket",           "okx": True},
 ]
 
 # 歷史保留秒數（3 分鐘窗口 + 緩衝）
@@ -335,7 +336,7 @@ def run(dry_run=False, loop_seconds=None, state_path=None, gap=360):
         if price:
             push_all(
                 "✅ BTC 雲端監控已啟動",
-                "目前價格: ${:,.2f}\n只推上漲，下跌不通知\n6 條警報：5秒+100、10秒+100、30秒+150、1分+200、2分+300、3分+400".format(price),
+                "目前價格: ${:,.2f}\n只推上漲，下跌不通知\n7 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+200、2分+300、3分+400".format(price),
                 group="BTC 監控", dry_run=dry_run,
             )
 
@@ -416,14 +417,14 @@ def selftest():
     print("\n[1] 鈴聲與設定檢查")
     sounds = [a["sound"] for a in ALERTS]
     uniq = len(set(sounds)) == len(sounds)
-    ok = ok and uniq and len(ALERTS) == 6
-    print("  " + ("✅" if uniq else "❌") + " 6 條警報、{} 種鈴聲（去重={}）".format(len(set(sounds)), uniq))
+    ok = ok and uniq and len(ALERTS) == 7
+    print("  " + ("✅" if uniq else "❌") + " 7 條警報、{} 種鈴聲（去重={}）".format(len(set(sounds)), uniq))
     over = [a["key"] for a in ALERTS if a["okx"]]
     print("  ✅ 全部 critical（推送層固定 level=critical）")
 
     print("\n[2] 5 秒 +120 → 觸發 5s（同時也滿足 10 秒 +100，一併響屬正常）")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
-    run_case("5 秒 +120", hist, 80120, now, ["5s", "10s"])
+    run_case("5 秒 +120", hist, 80120, now, ["5s", "10s", "15s"])
 
     print("\n[3] 5 秒 +80（未達 100）→ 不觸發")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80080)])
@@ -431,7 +432,11 @@ def selftest():
 
     print("\n[4] 10 秒 +120（前兩個點都低）→ 觸發 5s 與 10s")
     hist, now = mk([(i * 5, 80000) for i in range(118)] + [(118, 80000), (119, 80000), (120, 80120)])
-    run_case("10 秒 +120", hist, 80120, now, ["5s", "10s"])
+    run_case("10 秒 +120", hist, 80120, now, ["5s", "10s", "15s"])
+
+    print("\n[4b] 15 秒 +120（前面點都低）→ 觸發 15s")
+    hist, now = mk([(i * 5, 80000) for i in range(117)] + [(117, 80000), (118, 80000), (119, 80000), (120, 80120)])
+    run_case("15 秒 +120", hist, 80120, now, ["5s", "10s", "15s"])
 
     print("\n[5] 下跌 -120 → 一條都不推")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 79880)])
@@ -439,7 +444,7 @@ def selftest():
 
     print("\n[6] 持續上漲不重複響（武裝機制）")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
-    states, fired1 = run_case("第一次 +120", hist, 80120, now, ["5s", "10s"])
+    states, fired1 = run_case("第一次 +120", hist, 80120, now, ["5s", "10s", "15s"])
     fired2 = [a["key"] for a, _, _ in evaluate(hist, 80135, states, now + 5)]
     good = fired2 == []
     ok = ok and good
