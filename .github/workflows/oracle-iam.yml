@@ -1,0 +1,56 @@
+name: oracle-iam
+
+# 一次性：建立動態群組 + 政策，讓 btc-monitor 這台機器能接收 OCI Run Command
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  iam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install OCI CLI
+        run: python3 -m pip install --quiet --upgrade oci-cli
+
+      - name: Create dynamic group and policy
+        env:
+          OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
+          OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
+          OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
+          OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
+          OCI_CLI_REGION: ap-tokyo-1
+        run: |
+          set +e
+          COMP="ocid1.tenancy.oc1..aaaaaaaa5ngklepjs22h4iglr5r5p4qn2v3i37ef27ftsp4xfdbjvcufuh5a"
+          INST="ocid1.instance.oc1.ap-tokyo-1.anxhiljrdl6zdgackpk26mhip7xkk6pxdattsmjr376bfnfm7ktdvhcmo7gq"
+
+          echo "== dynamic groups =="
+          oci iam dynamic-group list --compartment-id "$COMP" --query 'data[].name' --raw-output 2>&1
+
+          DG=$(oci iam dynamic-group list --compartment-id "$COMP" --query "data[?name=='btc-instances'].id | [0]" --raw-output 2>/dev/null)
+          if [ -z "$DG" ] || [ "$DG" = "null" ]; then
+            DG=$(oci iam dynamic-group create --compartment-id "$COMP" --name btc-instances \
+              --description "btc-monitor instance" \
+              --matching-rule "instance.id = '$INST'" \
+              --query 'data.id' --raw-output 2>&1)
+            echo "created dg: $DG"
+          else
+            echo "existing dg: $DG"
+          fi
+
+          echo "== policies =="
+          oci iam policy list --compartment-id "$COMP" --query 'data[].name' --raw-output 2>&1
+
+          P=$(oci iam policy list --compartment-id "$COMP" --query "data[?name=='btc-runcommand'].id | [0]" --raw-output 2>/dev/null)
+          if [ -z "$P" ] || [ "$P" = "null" ]; then
+            oci iam policy create --compartment-id "$COMP" --name btc-runcommand \
+              --description "allow btc instance to consume run commands" \
+              --statements '["Allow dynamic-group btc-instances to use instance-agent-command-executions in tenancy","Allow dynamic-group btc-instances to read instance-agent-commands in tenancy","Allow dynamic-group btc-instances to read instance-agent-plugins in tenancy","Allow dynamic-group btc-instances to use instance-agent-plugins in tenancy"]' \
+              --query 'data.id' --raw-output 2>&1
+          else
+            echo "existing policy: $P"
+          fi
+
+          echo "== done =="
