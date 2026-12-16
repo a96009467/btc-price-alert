@@ -24,6 +24,13 @@ jobs:
       - name: 取出程式碼
         uses: actions/checkout@v4
 
+      # 排隊中的 run 帶的是「派工當時」的舊 commit，直接跑會用舊的 state.json，
+      # 把前一輪剛存進去的歷史蓋掉。這裡先抓 main 上最新的 state.json 再開跑。
+      - name: 同步最新狀態
+        run: |
+          git fetch origin main
+          git checkout origin/main -- state.json 2>/dev/null && echo "已同步最新 state.json" || echo "尚無 state.json，首次啟動"
+
       - name: 執行 BTC 監控（每 5 秒取價，一輪 5 分 40 秒）
         timeout-minutes: 15
         env:
