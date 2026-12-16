@@ -1,19 +1,26 @@
 name: instance-probe
 
+# 一次性任務：透過 OCI Run Command 在 btc-monitor 上執行 oracle/instance-probe.sh
 on:
   workflow_dispatch:
 
 permissions: {}
 
+concurrency:
+  group: instance-probe
+  cancel-in-progress: false
+
 jobs:
-  diag:
+  probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
+
       - name: Install OCI CLI
         run: python3 -m pip install --quiet --upgrade oci-cli
 
-      - name: Diag
+      - name: Send probe command
         env:
           OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
           OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
@@ -25,9 +32,24 @@ jobs:
           COMP="ocid1.tenancy.oc1..aaaaaaaa5ngklepjs22h4iglr5r5p4qn2v3i37ef27ftsp4xfdbjvcufuh5a"
           INST="ocid1.instance.oc1.ap-tokyo-1.anxhiljrdl6zdgackpk26mhip7xkk6pxdattsmjr376bfnfm7ktdvhcmo7gq"
 
-          echo "== plugin status =="
-          oci instance-agent plugin get --compartment-id "$COMP" --instanceagent-id "$INST" \
-            --plugin-name "Compute Instance Run Command" 2>&1 | head -30
+          python3 -c "import json;t=open('oracle/instance-probe.sh',encoding='utf-8').read().split(chr(10),1)[1];json.dump({'commandType':'SHELL','source':{'sourceType':'TEXT','text':t},'output':{'outputType':'TEXT'}},open('/tmp/cmd.json','w'));print('cmd.json bytes:',len(open('/tmp/cmd.json').read()))"
 
-          echo "== executions =="
-          oci instance-agent command-execution list --compartment-id "$COMP" --instance-id "$INST" 2>&1 | head -60
+          CID=$(oci instance-agent command create --compartment-id "$COMP" \
+            --target "{\"instanceId\":\"$INST\"}" \
+            --content file:///tmp/cmd.json \
+            --timeout-in-seconds 300 \
+            --display-name probe --query 'data.id' --raw-output 2>&1)
+          echo "CID=$CID"
+
+          for w in $(seq 1 12); do
+            sleep 15
+            ST=$(oci instance-agent command-execution list --compartment-id "$COMP" --instance-id "$INST" \
+              --query 'data[0]."lifecycle-state"' --raw-output 2>/dev/null)
+            echo "  exec state=$ST"
+            [ "$ST" = "SUCCEEDED" ] && break
+            [ "$ST" = "FAILED" ] && break
+          done
+
+          echo "== full execution record =="
+          oci instance-agent command-execution list --compartment-id "$COMP" --instance-id "$INST" \
+            --query 'data[0]' 2>&1 | head -80
