@@ -1,0 +1,30 @@
+name: oracle-status
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install OCI CLI
+        run: python3 -m pip install --quiet --upgrade oci-cli
+
+      - name: List btc-monitor
+        env:
+          OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
+          OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
+          OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
+          OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
+          OCI_CLI_REGION: ap-tokyo-1
+        run: |
+          COMP="ocid1.tenancy.oc1..aaaaaaaa5ngklepjs22h4iglr5r5p4qn2v3i37ef27ftsp4xfdbjvcufuh5a"
+          oci compute instance list --compartment-id "$COMP" --display-name btc-monitor \
+            --query 'data[].["display-name","lifecycle-state",id,"shape"]' --raw-output 2>&1
+          for ID in $(oci compute instance list --compartment-id "$COMP" --display-name btc-monitor \
+              --query 'data[?"lifecycle-state"!=`TERMINATED`].id' --raw-output 2>/dev/null); do
+            echo "IP=$(oci compute instance list-vnics --instance-id "$ID" --query 'data[0]."public-ip"' --raw-output 2>/dev/null)"
+          done
