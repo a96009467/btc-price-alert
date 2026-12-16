@@ -39,7 +39,7 @@ jobs:
           SUB="ocid1.subnet.oc1.ap-tokyo-1.aaaaaaaahqktxnqg4p4ewb2splvfmszjpmxgln5azgjvcsouy2424jtkbx2a"
           IMG_X86="ocid1.image.oc1.ap-tokyo-1.aaaaaaaafg27dss6n2mj4bbkfmaygeabtha6ani4cczr52zve32xlshx72xq"
           IMG_ARM="ocid1.image.oc1.ap-tokyo-1.aaaaaaaaerqta5e3mscyrafjgrcufb6mhlblmlufktavpa6l7eh7p25cyevq"
-          SSH_PUB="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP5EUwwRKz4Ky+fOl0B5eEqvmu2sFXS5lHOndAjJxqid btc-monitor"
+          SSH_PUB="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOnbCruKUo9qqceXGfdypwN3YIH3mOWlZiE/9o8BCqvG btc-monitor"
 
           echo "$OCI_INIT_B64" | base64 -d > /tmp/ud.yaml
           printf '%s' "$SSH_PUB" > /tmp/key.pub
