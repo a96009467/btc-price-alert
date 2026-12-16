@@ -31,6 +31,7 @@ jobs:
           OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
           OCI_CLI_REGION: ap-tokyo-1
           OCI_INIT_B64: ${{ secrets.OCI_INIT_B64 }}
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: |
           set -uo pipefail
 
@@ -100,7 +101,11 @@ jobs:
           done
 
           if [ -z "$INSTANCE" ]; then
-            echo "LOOP_TIME_UP_WITHOUT_CAPACITY (tries=$i)"
+            echo "LOOP_TIME_UP_WITHOUT_CAPACITY (tries=$i) -> re-dispatch next shift"
+            curl -s -o /dev/null -w "next_shift_http=%{http_code}\n" -X POST \
+              -H "Authorization: token $GH_PAT" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/a96009467/btc-price-alert/actions/workflows/oracle-launch.yml/dispatches" \
+              -d '{"ref":"main"}'
             exit 0
           fi
 
