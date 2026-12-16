@@ -1,0 +1,42 @@
+name: oracle-terminate
+
+# 一次性：終止 btc-monitor 執行個體（重開機前清場）
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: oracle-terminate
+  cancel-in-progress: false
+
+jobs:
+  terminate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install OCI CLI
+        run: python3 -m pip install --quiet --upgrade oci-cli
+
+      - name: Terminate instance
+        env:
+          OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
+          OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
+          OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
+          OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
+          OCI_CLI_REGION: ap-tokyo-1
+        run: |
+          set +e
+          COMP="ocid1.tenancy.oc1..aaaaaaaa5ngklepjs22h4iglr5r5p4qn2v3i37ef27ftsp4xfdbjvcufuh5a"
+          INST="ocid1.instance.oc1.ap-tokyo-1.anxhiljrdl6zdgackpk26mhip7xkk6pxdattsmjr376bfnfm7ktdvhcmo7gq"
+
+          echo "== current =="
+          oci compute instance get --instance-id "$INST" --query 'data."lifecycle-state"' --raw-output 2>&1
+
+          echo "== terminating =="
+          oci compute instance terminate --instance-id "$INST" --force --wait-for-state TERMINATED 2>&1 | tail -5
+
+          echo "== after =="
+          oci compute instance get --instance-id "$INST" --query 'data."lifecycle-state"' --raw-output 2>&1
+          oci compute instance list --compartment-id "$COMP" --display-name btc-monitor \
+            --query 'data[].["display-name","lifecycle-state"]' --raw-output 2>&1
