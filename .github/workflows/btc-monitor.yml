@@ -1,7 +1,7 @@
 name: BTC 價格監控
 
 # 全雲端版：cron-job.org 每分鐘 call workflow_dispatch 叫醒這個 job。
-# 一輪跑 345 秒、週期設 300 秒，等於接力式連續監控：
+# 一輪跑 600 秒、週期設 300 秒，等於接力式連續監控：
 # 上一輪還在跑時，下一輪已到期並在排隊，上一輪一結束就接著開，空窗只有派工延遲。
 # 若出現密集重複派工，state.json 的 next_start_at 會讓多餘的 run 立刻退出，不會堆積。
 on:
@@ -31,13 +31,13 @@ jobs:
           git fetch origin main
           git checkout origin/main -- state.json 2>/dev/null && echo "已同步最新 state.json" || echo "尚無 state.json，首次啟動"
 
-      - name: 執行 BTC 監控（每 5 秒取價，一輪 5 分 40 秒）
-        timeout-minutes: 15
+      - name: 執行 BTC 監控（每 5 秒取價，一輪 10 分鐘）
+        timeout-minutes: 20
         env:
           BARK_KEY: ${{ secrets.BARK_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-        run: python3 btc_monitor_live.py --state state.json --loop-seconds 345 --gap 300
+        run: python3 btc_monitor_live.py --state state.json --loop-seconds 600 --gap 300
 
       - name: 將最新狀態推回倉庫
         if: always()
