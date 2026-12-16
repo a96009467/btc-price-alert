@@ -235,100 +235,87 @@ def check_window_alerts(binance_price, okx_price, history, first_price=None):
                 lines.append(f"歐易: ${now_okx:,.2f}")
         return "\n".join(lines)
 
-    # 30秒：漲跌 $100（run 內雙採樣基準，pulse 鈴聲）
+    # 以下所有警報只判斷「上漲」，下跌一律不推送
+    # 30秒：上漲 $100（run 內雙採樣基準，pulse 鈴聲）
     if first_price is not None:
         chg30 = binance_price - first_price
-        if abs(chg30) >= WINDOW_30S_CHG_100:
-            arrow = "🚨" if chg30 >= 0 else "🚨"
-            direction = "急漲" if chg30 >= 0 else "急跌"
+        if chg30 >= WINDOW_30S_CHG_100:
             alerts.append({
-                "title": f"{arrow} 30秒猛{direction} ${abs(chg30):,.0f}",
+                "title": f"🚨 30秒急漲 ${chg30:,.0f}",
                 "body": build_body(first_price, binance_price, okx_price, "30秒前", okx_seconds=30),
                 "sound": "pulse", "level": "critical", "group": "30秒劇烈波動",
                 "url": kline_url,
                 "tags": "rotating_light"
             })
 
-    # 1分鐘：漲跌 $100（以幣安 60 秒前採樣為基準，chime 鈴聲）
+    # 1分鐘：上漲 $100（以幣安 60 秒前採樣為基準，chime 鈴聲）
     p1_binance = find_price_seconds_ago(history, 60, "binance")
     if p1_binance is not None:
         chg1 = binance_price - p1_binance
-        if abs(chg1) >= WINDOW_1MIN_CHG:
-            arrow = "🔔" if chg1 >= 0 else "🔔"
-            direction = "急漲" if chg1 >= 0 else "急跌"
+        if chg1 >= WINDOW_1MIN_CHG:
             alerts.append({
-                "title": f"{arrow} 1分鐘{direction} ${abs(chg1):,.0f}",
+                "title": f"🔔 1分鐘急漲 ${chg1:,.0f}",
                 "body": build_body(p1_binance, binance_price, okx_price, "1分鐘前", okx_seconds=60),
                 "sound": "chime", "level": "critical", "group": "1分鐘波動",
                 "url": kline_url,
                 "tags": "alarm_clock"
             })
 
-    # 3分鐘：漲跌 $200（以幣安為基準）
+    # 3分鐘：上漲 $200（以幣安為基準，bell 鈴聲）
     p3_binance = find_price_ago(history, 3, "binance")
     if p3_binance is not None:
         chg = binance_price - p3_binance
-        if abs(chg) >= WINDOW_3MIN_UP:
-            arrow = "⚡" if chg >= 0 else "🔻"
-            direction = "急漲" if chg >= 0 else "急跌"
+        if chg >= WINDOW_3MIN_UP:
             alerts.append({
-                "title": f"{arrow} 3分鐘{direction} ${abs(chg):,.0f}",
+                "title": f"⚡ 3分鐘急漲 ${chg:,.0f}",
                 "body": build_body(p3_binance, binance_price, okx_price, "3分鐘前"),
                 "sound": "bell", "level": "critical", "group": "3分鐘波動",
                 "url": kline_url,
                 "tags": "rotating_light"
             })
 
-    # 5分鐘：漲跌 $300（glass 鈴聲）
+    # 5分鐘：上漲 $300（glass 鈴聲）
     p5_binance = find_price_ago(history, 5, "binance")
     if p5_binance is not None:
         chg = binance_price - p5_binance
-        if abs(chg) >= WINDOW_5MIN_CHG:
-            arrow = "📈" if chg >= 0 else "📉"
-            direction = "急漲" if chg >= 0 else "急跌"
+        if chg >= WINDOW_5MIN_CHG:
             alerts.append({
-                "title": f"{arrow} 5分鐘{direction} ${abs(chg):,.0f}",
+                "title": f"📈 5分鐘急漲 ${chg:,.0f}",
                 "body": build_body(p5_binance, binance_price, okx_price, "5分鐘前"),
                 "sound": "glass", "level": "critical", "group": "5分鐘波動",
                 "url": kline_url,
                 "tags": "chart_increasing"
             })
-        # 5分鐘：漲跌 $500（siren 鈴聲，更劇烈）
-        if abs(chg) >= WINDOW_5MIN_CHG_500:
-            arrow = "🚨" if chg >= 0 else "🚨"
-            direction = "猛漲" if chg >= 0 else "猛跌"
+        # 5分鐘：上漲 $500（siren 鈴聲，更劇烈）
+        if chg >= WINDOW_5MIN_CHG_500:
             alerts.append({
-                "title": f"{arrow} 5分鐘{direction} ${abs(chg):,.0f}",
+                "title": f"🚨 5分鐘猛漲 ${chg:,.0f}",
                 "body": build_body(p5_binance, binance_price, okx_price, "5分鐘前"),
                 "sound": "siren", "level": "critical", "group": "5分鐘劇烈波動",
                 "url": kline_url,
                 "tags": "rotating_light"
             })
 
-    # 10分鐘：漲跌 $500
+    # 10分鐘：上漲 $500（horn 鈴聲）
     p10_binance = find_price_ago(history, 10, "binance")
     if p10_binance is not None:
         chg = binance_price - p10_binance
-        if abs(chg) >= WINDOW_10MIN_CHG:
-            arrow = "🚀" if chg >= 0 else "🔻"
-            direction = "大漲" if chg >= 0 else "大跌"
+        if chg >= WINDOW_10MIN_CHG:
             alerts.append({
-                "title": f"{arrow} 10分鐘{direction} ${abs(chg):,.0f}",
+                "title": f"🚀 10分鐘大漲 ${chg:,.0f}",
                 "body": build_body(p10_binance, binance_price, okx_price, "10分鐘前"),
                 "sound": "horn", "level": "critical", "group": "10分鐘波動",
                 "url": kline_url,
                 "tags": "rocket"
             })
 
-    # 15分鐘：漲跌 $1000（小號 trumpet 鈴聲）
+    # 15分鐘：上漲 $1000（trumpet 鈴聲）
     p15_binance = find_price_ago(history, 15, "binance")
     if p15_binance is not None:
         chg = binance_price - p15_binance
-        if abs(chg) >= WINDOW_15MIN_CHG:
-            arrow = "🔥" if chg >= 0 else "🧊"
-            direction = "大漲" if chg >= 0 else "大跌"
+        if chg >= WINDOW_15MIN_CHG:
             alerts.append({
-                "title": f"{arrow} 15分鐘{direction} ${abs(chg):,.0f}",
+                "title": f"🔥 15分鐘大漲 ${chg:,.0f}",
                 "body": build_body(p15_binance, binance_price, okx_price, "15分鐘前"),
                 "sound": "trumpet", "level": "critical", "group": "15分鐘波動",
                 "url": kline_url,
@@ -343,8 +330,10 @@ def check_level_break(current_price, last_level):
     if last_level is None:
         return None, current_level
     if current_level != last_level:
-        direction = "突破" if current_level > last_level else "跌破"
-        return f"{direction} ${current_level:,} 大關", current_level
+        # 只回報向上突破；跌破不推送
+        if current_level > last_level:
+            return f"突破 ${current_level:,} 大關", current_level
+        return None, current_level
     return None, current_level
 
 
@@ -418,12 +407,10 @@ def main():
             "✅ BTC監控已啟動",
             f"目前價格: ${current_price:,.2f}\n"
             f"數據來源: {data.get('source', '幣安')}\n"
-            f"30秒波動門檻: ±${WINDOW_30S_CHG_100:.0f}\n"
-            f"1分鐘波動門檻: ±${WINDOW_1MIN_CHG:.0f}\n"
-            f"3分鐘波動門檻: ±${WINDOW_3MIN_UP:.0f}\n"
-            f"5分鐘波動門檻: ±${WINDOW_5MIN_CHG:.0f} / ±${WINDOW_5MIN_CHG_500:.0f}\n"
-            f"10分鐘波動門檻: ±${WINDOW_10MIN_CHG:.0f}\n"
-            f"15分鐘波動門檻: ±${WINDOW_15MIN_CHG:.0f}",
+            f"僅通知「上漲」，下跌不推送\n"
+            f"30秒 +${WINDOW_30S_CHG_100:.0f} / 1分鐘 +${WINDOW_1MIN_CHG:.0f} / 3分鐘 +${WINDOW_3MIN_UP:.0f}\n"
+            f"5分鐘 +${WINDOW_5MIN_CHG:.0f} 與 +${WINDOW_5MIN_CHG_500:.0f}\n"
+            f"10分鐘 +${WINDOW_10MIN_CHG:.0f} / 15分鐘 +${WINDOW_15MIN_CHG:.0f}",
             url=kline_url
         )
         return
