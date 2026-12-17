@@ -48,12 +48,17 @@ def fetch_messages(topic, since="2h"):
     return out
 
 
+def _hdr(s):
+    """HTTP 標頭只能用 latin-1；這裡讓中文/emoji 以 UTF-8 位元組送出。"""
+    return s.encode("utf-8").decode("latin-1")
+
+
 def ntfy_push(title, body, priority=5, tags="warning", topic=None):
     t = urllib.parse.quote(topic or MAIN_TOPIC)
     req = urllib.request.Request(
         "{}/{}".format(NTFY_SERVER, t),
         data=body.encode("utf-8"),
-        headers={"Title": title, "Priority": str(priority), "Tags": tags},
+        headers={"Title": _hdr(title), "Priority": str(priority), "Tags": tags},
     )
     with urllib.request.urlopen(req, timeout=15) as r:
         r.read()
@@ -89,11 +94,27 @@ def main():
     ap.add_argument("--state", default="hb_state.json")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--stale-seconds", type=int, default=STALE_SECONDS)
+    ap.add_argument("--test-push", action="store_true", help="發一條測試訊息到 ntfy 與 Discord")
     args = ap.parse_args()
 
     if not MAIN_TOPIC:
         print("缺少 NTFY_TOPIC")
         return 2
+
+    if args.test_push:
+        msg = "🔔 這是看門狗測試訊息，收到代表異常告警通道正常。"
+        print("發送測試:", msg)
+        try:
+            ntfy_push("🔔 看門狗測試", msg, priority=4, tags="bell")
+            print("ntfy 成功")
+        except Exception as e:
+            print("ntfy 失敗:", e)
+        try:
+            discord_push(msg)
+            print("Discord 成功")
+        except Exception as e:
+            print("Discord 失敗:", e)
+        return 0
 
     st = load_state(args.state)
     now = int(time.time())
