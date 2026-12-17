@@ -5,9 +5,9 @@ BTC 實時價格監控（常駐版 / 5 秒粒度）
 
 特色
 - 每 5 秒取一次價，5 秒窗口才有真數據可算（GitHub Actions 版做不到）
-- 9 條警報：5秒+50、10秒+50、30秒+100、1分+100、3分+200、5分+300、5分+500、10分+500、15分+1000
+- 8 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+150、1分+200、2分+300、3分+400
 - 只推送「上漲」，下跌完全不觸發
-- 全部 critical（手機靜音也會響），9 種 Bark 鈴聲互不重複且都是內建音效
+- 全部 critical（手機靜音也會響），8 種 Bark 鈴聲互不重複且都是內建音效
 - 三通道同時推：Bark / ntfy / Discord
 - 零第三方依賴（只用 Python 標準庫），Windows / Linux / macOS 都能跑
 
@@ -66,19 +66,18 @@ TZ = timezone(timedelta(hours=8))
 
 # 警報表：seconds=回看秒數, thresh=上漲門檻(USDT), sound=Bark 內建鈴聲(互不重複)
 ALERTS = [
-    {"key": "5s",     "seconds": 5,   "thresh": 50,   "sound": "keys",    "group": "5秒暴漲",   "emoji": "⚡", "label": "5秒",  "word": "急漲", "tags": "zap",              "okx": True},
-    {"key": "10s",    "seconds": 10,  "thresh": 50,   "sound": "ping",    "group": "10秒暴漲",  "emoji": "💥", "label": "10秒", "word": "急漲", "tags": "boom",             "okx": True},
-    {"key": "30s",    "seconds": 30,  "thresh": 100,  "sound": "pulse",   "group": "30秒劇烈波動", "emoji": "🚨", "label": "30秒", "word": "急漲", "tags": "rotating_light",   "okx": True},
-    {"key": "1m",     "seconds": 60,  "thresh": 100,  "sound": "chime",   "group": "1分鐘波動",  "emoji": "🔔", "label": "1分鐘", "word": "急漲", "tags": "alarm_clock",      "okx": True},
-    {"key": "3m",     "seconds": 180, "thresh": 200,  "sound": "bell",    "group": "3分鐘波動",  "emoji": "⚡", "label": "3分鐘", "word": "急漲", "tags": "rotating_light",   "okx": True},
-    {"key": "5m",     "seconds": 300, "thresh": 300,  "sound": "glass",   "group": "5分鐘波動",  "emoji": "📈", "label": "5分鐘", "word": "急漲", "tags": "chart_increasing", "okx": True},
-    {"key": "5m500",  "seconds": 300, "thresh": 500,  "sound": "alarm",   "group": "5分鐘劇烈波動", "emoji": "🚨", "label": "5分鐘", "word": "猛漲", "tags": "rotating_light",   "okx": True},
-    {"key": "10m",    "seconds": 600, "thresh": 500,  "sound": "horn",    "group": "10分鐘波動", "emoji": "🚀", "label": "10分鐘", "word": "大漲", "tags": "rocket",          "okx": True},
-    {"key": "15m",    "seconds": 900, "thresh": 1000, "sound": "trumpet", "group": "15分鐘波動", "emoji": "🔥", "label": "15分鐘", "word": "大漲", "tags": "fire",             "okx": True},
+    {"key": "5s",    "seconds": 5,   "thresh": 100, "sound": "keys",  "group": "5秒暴漲",    "emoji": "⚡", "label": "5秒",   "word": "急漲", "tags": "zap",              "okx": True},
+    {"key": "10s",   "seconds": 10,  "thresh": 100, "sound": "ping",  "group": "10秒暴漲",   "emoji": "💥", "label": "10秒",  "word": "急漲", "tags": "boom",             "okx": True},
+    {"key": "15s",   "seconds": 15,  "thresh": 100, "sound": "pulse", "group": "15秒暴漲",   "emoji": "🔥", "label": "15秒",  "word": "急漲", "tags": "fire",             "okx": True},
+    {"key": "30s",   "seconds": 30,  "thresh": 150, "sound": "chime", "group": "30秒劇烈波動", "emoji": "🚨", "label": "30秒",  "word": "急漲", "tags": "rotating_light",   "okx": True},
+    {"key": "1m150", "seconds": 60,  "thresh": 150, "sound": "glass", "group": "1分鐘波動",   "emoji": "🔔", "label": "1分鐘", "word": "急漲", "tags": "alarm_clock",      "okx": True},
+    {"key": "1m200", "seconds": 60,  "thresh": 200, "sound": "alarm", "group": "1分鐘劇烈波動", "emoji": "🚨", "label": "1分鐘", "word": "猛漲", "tags": "rotating_light",   "okx": True},
+    {"key": "2m",    "seconds": 120, "thresh": 300, "sound": "horn",  "group": "2分鐘波動",   "emoji": "📈", "label": "2分鐘", "word": "急漲", "tags": "chart_increasing", "okx": True},
+    {"key": "3m",    "seconds": 180, "thresh": 400, "sound": "bell",  "group": "3分鐘劇烈波動", "emoji": "🚀", "label": "3分鐘", "word": "猛漲", "tags": "rocket",           "okx": True},
 ]
 
-# 歷史保留秒數（15 分鐘窗口 + 緩衝）
-KEEP_SECONDS = 1000
+# 歷史保留秒數（3 分鐘窗口 + 緩衝）
+KEEP_SECONDS = 400
 # 重新武裝比例：漲幅回落到門檻的這個比例以下，才會允許下一次同類型警報
 REARM_RATIO = 0.6
 
@@ -338,7 +337,7 @@ def run(dry_run=False, loop_seconds=None, state_path=None, gap=360):
         if price:
             push_all(
                 "✅ BTC 雲端監控已啟動",
-                "目前價格: ${:,.2f}\n只推上漲，下跌不通知\n9 條警報：5秒+50、10秒+50、30秒+100、1分+100、3分+200、5分+300/500、10分+500、15分+1000".format(price),
+                "目前價格: ${:,.2f}\n只推上漲，下跌不通知\n8 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+150、1分+200、2分+300、3分+400".format(price),
                 group="BTC 監控", dry_run=dry_run,
             )
 
@@ -419,57 +418,59 @@ def selftest():
     print("\n[1] 鈴聲與設定檢查")
     sounds = [a["sound"] for a in ALERTS]
     uniq = len(set(sounds)) == len(sounds)
-    ok = ok and uniq and len(ALERTS) == 9
-    print("  " + ("✅" if uniq else "❌") + " 9 條警報、{} 種鈴聲（去重={}）".format(len(set(sounds)), uniq))
+    ok = ok and uniq and len(ALERTS) == 8
+    print("  " + ("✅" if uniq else "❌") + " 8 條警報、{} 種鈴聲（去重={}）".format(len(set(sounds)), uniq))
     over = [a["key"] for a in ALERTS if a["okx"]]
     print("  ✅ 全部 critical（推送層固定 level=critical）")
 
-    print("\n[2] 5 秒 +60 → 觸發 5s（同時也滿足 10 秒 +50，一併響屬正常）")
-    hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80060)])
-    run_case("5 秒 +60", hist, 80060, now, ["5s", "10s"])
+    print("\n[2] 5 秒 +120 → 觸發 5s（同時也滿足 10 秒 +100，一併響屬正常）")
+    hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
+    run_case("5 秒 +120", hist, 80120, now, ["5s", "10s", "15s"])
 
-    print("\n[3] 5 秒 +40（未達 50）→ 不觸發")
-    hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80040)])
-    run_case("5 秒 +40", hist, 80040, now, [])
+    print("\n[3] 5 秒 +80（未達 100）→ 不觸發")
+    hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80080)])
+    run_case("5 秒 +80", hist, 80080, now, [])
 
-    print("\n[4] 10 秒 +60（前兩個點都低）→ 觸發 5s 與 10s")
-    hist, now = mk([(i * 5, 80000) for i in range(118)] + [(118, 80000), (119, 80000), (120, 80060)])
-    run_case("10 秒 +60", hist, 80060, now, ["5s", "10s"])
+    print("\n[4] 10 秒 +120（前兩個點都低）→ 觸發 5s 與 10s")
+    hist, now = mk([(i * 5, 80000) for i in range(118)] + [(118, 80000), (119, 80000), (120, 80120)])
+    run_case("10 秒 +120", hist, 80120, now, ["5s", "10s", "15s"])
 
-    print("\n[5] 下跌 -60 → 一條都不推")
-    hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 79940)])
-    run_case("5 秒 -60", hist, 79940, now, [])
+    print("\n[4b] 15 秒 +120（前面點都低）→ 觸發 15s")
+    hist, now = mk([(i * 5, 80000) for i in range(117)] + [(117, 80000), (118, 80000), (119, 80000), (120, 80120)])
+    run_case("15 秒 +120", hist, 80120, now, ["5s", "10s", "15s"])
+
+    print("\n[5] 下跌 -120 → 一條都不推")
+    hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 79880)])
+    run_case("5 秒 -120", hist, 79880, now, [])
 
     print("\n[6] 持續上漲不重複響（武裝機制）")
-    hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80070)])
-    states, fired1 = run_case("第一次 +70", hist, 80070, now, ["5s", "10s"])
-    fired2 = [a["key"] for a, _, _ in evaluate(hist, 80080, states, now + 5)]
+    hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
+    states, fired1 = run_case("第一次 +120", hist, 80120, now, ["5s", "10s", "15s"])
+    fired2 = [a["key"] for a, _, _ in evaluate(hist, 80135, states, now + 5)]
     good = fired2 == []
     ok = ok and good
     print(("  ✅ " if good else "  ❌ ") + "第二輪仍在上方 → 不重複推 " + str(fired2))
 
     print("\n[7] 回落後再衝 → 重新武裝可再響")
-    hist2 = hist + [{"t": now + 5, "binance": 80010, "okx": 80010},
-                    {"t": now + 10, "binance": 80010, "okx": 80010},
-                    {"t": now + 15, "binance": 80080, "okx": 80080}]
-    fired3 = [a["key"] for a, _, _ in evaluate(hist2, 80080, states, now + 15)]
+    hist2 = hist + [{"t": now + 5, "binance": 80020, "okx": 80020},
+                    {"t": now + 10, "binance": 80020, "okx": 80020},
+                    {"t": now + 15, "binance": 80145, "okx": 80145}]
+    fired3 = [a["key"] for a, _, _ in evaluate(hist2, 80145, states, now + 15)]
     good = "5s" in fired3
     ok = ok and good
     print(("  ✅ " if good else "  ❌ ") + "回落再衝 → " + str(fired3))
 
     print("\n[8] 各窗口門檻（單獨測）")
     cases = [
-        ("30秒 +100", 30, 100, ["30s"]),
-        ("1分鐘 +100", 60, 100, ["1m"]),
-        ("3分鐘 +200", 180, 200, ["3m"]),
-        ("5分鐘 +300", 300, 300, ["5m", "1m"]),
-        ("10分鐘 +500", 600, 500, ["10m", "5m", "5m500", "3m", "1m"]),
-        ("15分鐘 +1000", 900, 1000, ["15m", "10m", "5m", "5m500", "3m", "1m"]),
+        ("30秒 +150", 30, 150, ["30s"]),
+        ("1分鐘 +160", 60, 160, ["1m150"]),
+        ("1分鐘 +220", 60, 220, ["1m150", "1m200"]),
+        ("2分鐘 +300", 120, 300, ["2m"]),
+        ("3分鐘 +400", 180, 400, ["3m"]),
     ]
     for name, secs, chg, expect in cases:
         base = 80000
         pts = [(i * 5, base) for i in range(200)]
-        # 目標時刻（最後一點）之前的所有點都低，最後一點 = base+chg
         hist, now = mk(pts + [(200 * 5, base + chg)])
         states = {}
         fired = [a["key"] for a, _, _ in evaluate(hist, base + chg, states, now)]
