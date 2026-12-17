@@ -1,0 +1,47 @@
+name: VM 監控看門狗
+
+# 每 30 分鐘檢查 VM 心跳；正常不推播，掛掉才推 ntfy + Discord（不用 Bark）
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vm-watchdog
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 取出程式碼
+        uses: actions/checkout@v4
+
+      - name: 檢查心跳
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: python3 oracle/watchdog.py --state hb_state.json
+
+      - name: 保存狀態
+        if: always()
+        run: |
+          if [ -f hb_state.json ]; then
+            cp hb_state.json /tmp/s.json
+            git fetch origin main
+            git reset --hard origin/main
+            cp /tmp/s.json hb_state.json
+            git add hb_state.json
+            if git diff --staged --quiet; then
+              echo "狀態無變化"
+              exit 0
+            fi
+            git commit -m "chore: hb state [skip ci]"
+            git push origin HEAD:main || echo "狀態推送失敗（不影響監控）"
+          else
+            echo "沒有狀態檔，略過"
+          fi
