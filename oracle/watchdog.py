@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """VM 監控看門狗：
-讀 ntfy 心跳頻道，若最後心跳超過門檻就推播（ntfy + Discord，不碰 Bark）；
+讀 ntfy 心跳頻道，若最後心跳超過門檻就推播到 Discord（異常告警只走 Discord）；
 恢復時推一條恢復通知。狀態存在 repo 的 hb_state.json，避免重複轟炸。
 
 用法：python3 oracle/watchdog.py --state hb_state.json [--dry-run]
@@ -94,7 +94,7 @@ def main():
     ap.add_argument("--state", default="hb_state.json")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--stale-seconds", type=int, default=STALE_SECONDS)
-    ap.add_argument("--test-push", action="store_true", help="發一條測試訊息到 ntfy 與 Discord")
+    ap.add_argument("--test-push", action="store_true", help="發一條測試訊息到 Discord")
     args = ap.parse_args()
 
     if not MAIN_TOPIC:
@@ -104,11 +104,6 @@ def main():
     if args.test_push:
         msg = "🔔 這是看門狗測試訊息，收到代表異常告警通道正常。"
         print("發送測試:", msg)
-        try:
-            ntfy_push("🔔 看門狗測試", msg, priority=4, tags="bell")
-            print("ntfy 成功")
-        except Exception as e:
-            print("ntfy 失敗:", e)
         try:
             discord_push(msg)
             print("Discord 成功")
@@ -145,10 +140,6 @@ def main():
             print("→ 推播:", title, "|", body.replace("\n", " "))
             if not args.dry_run:
                 try:
-                    ntfy_push(title, body, priority=5, tags="rotating_light")
-                except Exception as e:
-                    print("ntfy 推播失敗:", e)
-                try:
                     discord_push("⚠️ **BTC 監控疑似停止**\n已經 {} 沒有心跳。\n最後心跳: {}".format(
                         mins,
                         time.strftime("%m-%d %H:%M", time.localtime(last)) if last else "無"))
@@ -167,10 +158,6 @@ def main():
             body = "監控已恢復，中斷約 {} 分鐘。".format(mins_down)
             print("→ 推播恢復:", body)
             if not args.dry_run:
-                try:
-                    ntfy_push("✅ BTC 監控已恢復", body, priority=4, tags="white_check_mark")
-                except Exception as e:
-                    print("ntfy 推播失敗:", e)
                 try:
                     discord_push("✅ **BTC 監控已恢復**\n" + body)
                 except Exception as e:
