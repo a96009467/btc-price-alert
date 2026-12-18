@@ -80,6 +80,9 @@ ALERTS = [
     {"key": "6m",    "seconds": 360, "thresh": 350, "sound": "submarine", "group": "6分鐘大幅上漲", "emoji": "🛰️", "label": "6分鐘", "word": "急漲", "tags": "satellite",        "okx": True},
 ]
 
+# 版本號（供自動更新判斷新舊，每次改條件遞增）
+VERSION = 14
+
 # 歷史保留秒數（最長 6 分鐘窗口 + 120 秒緩衝）
 KEEP_SECONDS = 480
 # 重新武裝比例：漲幅回落到門檻的這個比例以下，才會允許下一次同類型警報
