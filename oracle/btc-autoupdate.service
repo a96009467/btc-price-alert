@@ -1,0 +1,7 @@
+[Unit]
+Description=BTC monitor auto update from GitHub
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/btc/autoupdate.py
