@@ -90,6 +90,19 @@ def main():
         log("語法檢查失敗，放棄更新: {}".format(chk.stderr.strip()[:200]))
         return 1
 
+    # 上線前先跑程式自帶的單元測試，測不過就不換（避免邏輯錯誤的版本自動生效）
+    try:
+        st_test = subprocess.run([sys.executable, tmp, "--selftest"],
+                                 capture_output=True, text=True, cwd="/tmp", timeout=120)
+        if st_test.returncode != 0:
+            log("自測沒通過，放棄更新: {}".format((st_test.stdout or st_test.stderr).strip()[-300:]))
+            return 1
+        log("自測通過（{}）".format(
+            [l for l in st_test.stdout.splitlines() if "全部測試通過" in l][:1] or "ok"))
+    except Exception as e:
+        log("自測執行異常，放棄更新: {}".format(e))
+        return 1
+
     try:
         shutil.copyfile(TARGET, BACKUP)
     except Exception:
