@@ -7,8 +7,8 @@ BTC 實時價格監控（常駐版 / 5 秒粒度）
 - 每 5 秒取一次價，5 秒窗口才有真數據可算（GitHub Actions 版做不到）
 - 12 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+150、1分+200、2分+150、2分+300、3分+200、3分+400、5分+300、6分+350
 - 只推送「上漲」，下跌完全不觸發
-- 全部 critical（手機靜音也會響），8 種 Bark 鈴聲互不重複且都是內建音效
-- 三通道同時推：Bark / ntfy / Discord
+- 全部 critical（手機靜音也會響），12 種 Bark 鈴聲互不重複且都是內建音效
+- 雙通道同時推：Bark / Discord
 - 零第三方依賴（只用 Python 標準庫），Windows / Linux / macOS 都能跑
 
 用法
@@ -49,9 +49,6 @@ CONFIG = {
     # Bark
     "bark_server": _pick("BARK_SERVER", "bark_server", "https://api.day.app"),
     "bark_key": _pick("BARK_KEY", "bark_key"),
-    # ntfy
-    "ntfy_server": _pick("NTFY_SERVER", "ntfy_server", "https://ntfy.sh"),
-    "ntfy_topic": _pick("NTFY_TOPIC", "ntfy_topic"),
     # Discord
     "discord_webhook": _pick("DISCORD_WEBHOOK", "discord_webhook"),
     # 取價間隔（秒）
@@ -205,26 +202,6 @@ def send_bark(title, body, sound, group, url):
         log("[Bark錯誤] {}: {}".format(title, e))
 
 
-def send_ntfy(title, body, tags, url):
-    if not CONFIG["ntfy_topic"]:
-        log("[ntfy略過] 未設定 NTFY_TOPIC")
-        return
-    try:
-        payload = {
-            "topic": CONFIG["ntfy_topic"],
-            "title": title,
-            "message": body,
-            "priority": 5,
-            "tags": [tags or "bell"],
-        }
-        if url:
-            payload["click"] = url
-        http_json(CONFIG["ntfy_server"] + "/", payload, timeout=8)
-        log("[ntfy成功] {}".format(title))
-    except Exception as e:
-        log("[ntfy錯誤] {}: {}".format(title, e))
-
-
 def send_discord(title, body, url):
     if not CONFIG["discord_webhook"]:
         log("[Discord略過] 未設定 DISCORD_WEBHOOK")
@@ -245,10 +222,9 @@ def push_all(title, body, sound="bell", group="BTC行情", tags="bell", url=None
             title, body.replace("\n", " / "), sound, group))
         return
     url = url or CONFIG["kline_url"]
-    # 三通道並行，避免拖慢 5 秒循環
+    # 雙通道並行（Bark + Discord），避免拖慢 5 秒循環
     ts = [
         threading.Thread(target=send_bark, args=(title, body, sound, group, url), daemon=True),
-        threading.Thread(target=send_ntfy, args=(title, body, tags, url), daemon=True),
         threading.Thread(target=send_discord, args=(title, body, url), daemon=True),
     ]
     for t in ts:
