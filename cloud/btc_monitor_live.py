@@ -5,9 +5,10 @@ BTC 實時價格監控（常駐版 / 5 秒粒度）
 
 特色
 - 每 5 秒取一次價，5 秒窗口才有真數據可算（GitHub Actions 版做不到）
-- 12 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+150、1分+200、2分+150、2分+300、3分+200、3分+400、5分+300、6分+350
+- 14 條警報：5秒+50、5秒+100、10秒+50、10秒+100、15秒+100、30秒+150、1分+150、1分+200、
+  2分+150、2分+300、3分+200、3分+400、5分+300、6分+350
 - 只推送「上漲」，下跌完全不觸發
-- 全部 critical（手機靜音也會響），12 種 Bark 鈴聲互不重複且都是內建音效
+- 全部 critical（手機靜音也會響），14 種 Bark 鈴聲互不重複且都是內建音效
 - 雙通道同時推：Bark / Discord
 - 零第三方依賴（只用 Python 標準庫），Windows / Linux / macOS 都能跑
 
@@ -63,7 +64,9 @@ TZ = timezone(timedelta(hours=8))
 
 # 警報表：seconds=回看秒數, thresh=上漲門檻(USDT), sound=Bark 內建鈴聲(互不重複)
 ALERTS = [
+    {"key": "5s50",  "seconds": 5,   "thresh": 50,  "sound": "up",      "group": "5秒小幅上漲", "emoji": "🔼", "label": "5秒",   "word": "上漲", "tags": "up",              "okx": True},
     {"key": "5s",    "seconds": 5,   "thresh": 100, "sound": "keys",  "group": "5秒暴漲",    "emoji": "⚡", "label": "5秒",   "word": "急漲", "tags": "zap",              "okx": True},
+    {"key": "10s50", "seconds": 10,  "thresh": 50,  "sound": "popcorn", "group": "10秒小幅上漲","emoji": "🔺", "label": "10秒",  "word": "上漲", "tags": "up",              "okx": True},
     {"key": "10s",   "seconds": 10,  "thresh": 100, "sound": "ping",  "group": "10秒暴漲",   "emoji": "💥", "label": "10秒",  "word": "急漲", "tags": "boom",             "okx": True},
     {"key": "15s",   "seconds": 15,  "thresh": 100, "sound": "pulse", "group": "15秒暴漲",   "emoji": "🔥", "label": "15秒",  "word": "急漲", "tags": "fire",             "okx": True},
     {"key": "30s",   "seconds": 30,  "thresh": 150, "sound": "chime", "group": "30秒劇烈波動", "emoji": "🚨", "label": "30秒",  "word": "急漲", "tags": "rotating_light",   "okx": True},
@@ -398,26 +401,30 @@ def selftest():
     print("\n[1] 鈴聲與設定檢查")
     sounds = [a["sound"] for a in ALERTS]
     uniq = len(set(sounds)) == len(sounds)
-    ok = ok and uniq and len(ALERTS) == 12
-    print("  " + ("✅" if uniq else "❌") + " 12 條警報、{} 種鈴聲（去重={}）".format(len(set(sounds)), uniq))
+    ok = ok and uniq and len(ALERTS) == 14
+    print("  " + ("✅" if uniq else "❌") + " 14 條警報、{} 種鈴聲（去重={}）".format(len(set(sounds)), uniq))
     over = [a["key"] for a in ALERTS if a["okx"]]
     print("  ✅ 全部 critical（推送層固定 level=critical）")
 
-    print("\n[2] 5 秒 +120 → 觸發 5s（同時也滿足 10 秒 +100，一併響屬正常）")
+    print("\n[2] 5 秒 +120 → 短窗全響（50 點與 100 點門檻都滿足，屬正常）")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
-    run_case("5 秒 +120", hist, 80120, now, ["5s", "10s", "15s"])
+    run_case("5 秒 +120", hist, 80120, now, ["5s50", "5s", "10s50", "10s", "15s"])
 
-    print("\n[3] 5 秒 +80（未達 100）→ 不觸發")
+    print("\n[3] 5 秒 +40（未達 50）→ 不觸發")
+    hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80040)])
+    run_case("5 秒 +40", hist, 80040, now, [])
+
+    print("\n[3b] 5 秒 +80（只達 50 點門檻）→ 只響 5s50 與 10s50")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80080)])
-    run_case("5 秒 +80", hist, 80080, now, [])
+    run_case("5 秒 +80", hist, 80080, now, ["5s50", "10s50"])
 
     print("\n[4] 10 秒 +120（前兩個點都低）→ 觸發 5s 與 10s")
     hist, now = mk([(i * 5, 80000) for i in range(118)] + [(118, 80000), (119, 80000), (120, 80120)])
-    run_case("10 秒 +120", hist, 80120, now, ["5s", "10s", "15s"])
+    run_case("10 秒 +120", hist, 80120, now, ["5s50", "5s", "10s50", "10s", "15s"])
 
     print("\n[4b] 15 秒 +120（前面點都低）→ 觸發 15s")
     hist, now = mk([(i * 5, 80000) for i in range(117)] + [(117, 80000), (118, 80000), (119, 80000), (120, 80120)])
-    run_case("15 秒 +120", hist, 80120, now, ["5s", "10s", "15s"])
+    run_case("15 秒 +120", hist, 80120, now, ["5s50", "5s", "10s50", "10s", "15s"])
 
     print("\n[5] 下跌 -120 → 一條都不推")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 79880)])
@@ -425,7 +432,7 @@ def selftest():
 
     print("\n[6] 持續上漲不重複響（武裝機制）")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
-    states, fired1 = run_case("第一次 +120", hist, 80120, now, ["5s", "10s", "15s"])
+    states, fired1 = run_case("第一次 +120", hist, 80120, now, ["5s50", "5s", "10s50", "10s", "15s"])
     fired2 = [a["key"] for a, _, _ in evaluate(hist, 80135, states, now + 5)]
     good = fired2 == []
     ok = ok and good
@@ -442,6 +449,8 @@ def selftest():
 
     print("\n[8] 各窗口門檻（單獨測）")
     cases = [
+        ("5秒 +60", 5, 60, ["5s50"]),
+        ("10秒 +60", 10, 60, ["10s50"]),
         ("30秒 +150", 30, 150, ["30s"]),
         ("1分鐘 +160", 60, 160, ["1m150"]),
         ("1分鐘 +220", 60, 220, ["1m150", "1m200"]),
