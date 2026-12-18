@@ -1,0 +1,11 @@
+[Unit]
+Description=BTC monitor auto update every 5 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Unit=btc-autoupdate.service
+
+[Install]
+WantedBy=timers.target
