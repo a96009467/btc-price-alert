@@ -34,12 +34,33 @@ def log(msg):
 
 
 def fetch():
-    # 先用 API（無快取），失敗（例如匿名額度用完 403）再退回 raw CDN 並帶亂數破快取
-    req = urllib.request.Request(API, headers={
-        "Accept": "application/vnd.github.raw",
-        "User-Agent": "btc-autoupdate/1.0",
-    })
+    # 先走 raw CDN 並帶亂數破快取（API 有快取，剛推上去可能還拿到舊版而誤判「沒有變更」）
     try:
+        req = urllib.request.Request(
+            RAW + "?v={}".format(int(time.time())),
+            headers={"User-Agent": "btc-autoupdate/1.0", "Cache-Control": "no-cache"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = r.read()
+        if data.startswith(b"{"):
+            try:
+                d = json.loads(data.decode())
+                if "content" in d:
+                    data = base64.b64decode(d["content"])
+            except Exception:
+                pass
+        if data and b"ALERTS = [" in data:
+            return data
+        log("raw 內容不像監控程式，改走 API")
+    except Exception as e:
+        log("raw 取用失敗（{}），改走 API".format(e))
+
+    try:
+        req = urllib.request.Request(API, headers={
+            "Accept": "application/vnd.github.raw",
+            "User-Agent": "btc-autoupdate/1.0",
+            "Cache-Control": "no-cache",
+        })
         with urllib.request.urlopen(req, timeout=20) as r:
             data = r.read()
         if data.startswith(b"{"):
@@ -47,17 +68,7 @@ def fetch():
             data = base64.b64decode(d["content"])
         return data
     except Exception as e:
-        log("API 取用失敗（{}），改走 raw".format(e))
-
-    try:
-        req2 = urllib.request.Request(
-            RAW + "?v={}".format(int(time.time())),
-            headers={"User-Agent": "btc-autoupdate/1.0", "Cache-Control": "no-cache"},
-        )
-        with urllib.request.urlopen(req2, timeout=20) as r:
-            return r.read()
-    except Exception as e:
-        log("raw 取用也失敗: {}".format(e))
+        log("API 取用失敗: {}".format(e))
         return None
 
 
