@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""自動更新：每 5 分鐘從 GitHub 取最新版監控程式，內容有變才換並重啟。
+安全機制：語法檢查不過就放棄、舊版備份、只接受含 ALERTS 與 KEEP_SECONDS 的檔案。
+"""
+import base64
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+REPO = "a96009467/btc-price-alert"
+PATH = "btc_monitor_live.py"
+TARGET = "/opt/btc/btc_monitor_live.py"
+BACKUP = "/opt/btc/btc_monitor_live.py.autobak"
+LOG = "/opt/btc/autoupdate.log"
+
+API = "https://api.github.com/repos/{}/contents/{}?ref=main".format(REPO, PATH)
+RAW = "https://raw.githubusercontent.com/{}/main/{}".format(REPO, PATH)
+
+
+def log(msg):
+    line = "[{}] {}".format(time.strftime("%Y-%m-%d %H:%M:%S"), msg)
+    print(line, flush=True)
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def fetch():
+    req = urllib.request.Request(API, headers={
+        "Accept": "application/vnd.github.raw",
+        "User-Agent": "btc-autoupdate/1.0",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = r.read()
+        if data.startswith(b"{"):
+            d = json.loads(data.decode())
+            data = base64.b64decode(d["content"])
+        return data
+    except Exception as e:
+        log("取 GitHub 失敗: {}".format(e))
+        return None
+
+
+def main():
+    new = fetch()
+    if not new:
+        return 0
+
+    text = new.decode("utf-8", "replace")
+    if "ALERTS = [" not in text or "KEEP_SECONDS" not in text:
+        log("下載內容不像監控程式，放棄")
+        return 0
+
+    try:
+        cur = open(TARGET, "rb").read()
+    except Exception:
+        cur = b""
+
+    if hashlib.md5(new).hexdigest() == hashlib.md5(cur).hexdigest():
+        print("沒有變更", flush=True)
+        return 0
+
+    tmp = "/tmp/btc_monitor_new.py"
+    with open(tmp, "wb") as f:
+        f.write(new)
+
+    chk = subprocess.run([sys.executable, "-m", "py_compile", tmp],
+                         capture_output=True, text=True, cwd="/tmp")
+    if chk.returncode != 0:
+        log("語法檢查失敗，放棄更新: {}".format(chk.stderr.strip()[:200]))
+        return 1
+
+    try:
+        shutil.copyfile(TARGET, BACKUP)
+    except Exception:
+        pass
+    shutil.copyfile(tmp, TARGET)
+    os.chmod(TARGET, 0o644)
+
+    subprocess.run(["systemctl", "restart", "btc-monitor"], capture_output=True)
+    time.sleep(6)
+    st = subprocess.run(["systemctl", "is-active", "btc-monitor"],
+                        capture_output=True, text=True).stdout.strip()
+    log("已更新並重啟，服務狀態={}".format(st))
+    if st != "active":
+        log("服務沒起來，回滾")
+        shutil.copyfile(BACKUP, TARGET)
+        subprocess.run(["systemctl", "restart", "btc-monitor"], capture_output=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
