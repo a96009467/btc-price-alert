@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -33,43 +34,52 @@ def log(msg):
         pass
 
 
-def fetch():
-    # 先走 raw CDN 並帶亂數破快取（API 有快取，剛推上去可能還拿到舊版而誤判「沒有變更」）
+def _ver(data):
+    """從程式內容讀出 VERSION 號，讀不到回 -1"""
     try:
-        req = urllib.request.Request(
-            RAW + "?v={}".format(int(time.time())),
-            headers={"User-Agent": "btc-autoupdate/1.0", "Cache-Control": "no-cache"},
-        )
-        with urllib.request.urlopen(req, timeout=20) as r:
-            data = r.read()
-        if data.startswith(b"{"):
-            try:
-                d = json.loads(data.decode())
-                if "content" in d:
-                    data = base64.b64decode(d["content"])
-            except Exception:
-                pass
-        if data and b"ALERTS = [" in data:
-            return data
-        log("raw 內容不像監控程式，改走 API")
+        m = re.search(r"^VERSION\s*=\s*(\d+)", data.decode("utf-8", "replace"), re.M)
+        return int(m.group(1)) if m else -1
+    except Exception:
+        return -1
+
+
+def _get(url, headers):
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read()
+
+
+def fetch():
+    # 兩個來源都可能短暫落後（raw 是 CDN 快取、API 偶有延遲），所以都抓，取 VERSION 較新的一份
+    cands = []
+    try:
+        d = _get(RAW + "?v={}".format(int(time.time())),
+                 {"User-Agent": "btc-autoupdate/1.1", "Cache-Control": "no-cache"})
+        if d and b"ALERTS = [" in d:
+            cands.append(("raw", d))
     except Exception as e:
-        log("raw 取用失敗（{}），改走 API".format(e))
+        log("raw 取用失敗: {}".format(e))
 
     try:
-        req = urllib.request.Request(API, headers={
-            "Accept": "application/vnd.github.raw",
-            "User-Agent": "btc-autoupdate/1.0",
-            "Cache-Control": "no-cache",
-        })
-        with urllib.request.urlopen(req, timeout=20) as r:
-            data = r.read()
-        if data.startswith(b"{"):
-            d = json.loads(data.decode())
-            data = base64.b64decode(d["content"])
-        return data
+        d = _get(API, {"Accept": "application/vnd.github.raw",
+                       "User-Agent": "btc-autoupdate/1.1",
+                       "Cache-Control": "no-cache"})
+        if d.startswith(b"{"):
+            d = base64.b64decode(json.loads(d.decode())["content"])
+        if d and b"ALERTS = [" in d:
+            cands.append(("api", d))
     except Exception as e:
         log("API 取用失敗: {}".format(e))
+
+    if not cands:
         return None
+    if len(cands) == 1:
+        log("只有 {} 可用，版本 v{}".format(cands[0][0], _ver(cands[0][1])))
+        return cands[0][1]
+    best = max(cands, key=lambda c: _ver(c[1]))
+    log("來源版本 " + "、".join("{} v{}".format(n, _ver(d)) for n, d in cands)
+        + " → 採用 {} v{}".format(best[0], _ver(best[1])))
+    return best[1]
 
 
 def main():
