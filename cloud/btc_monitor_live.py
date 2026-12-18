@@ -5,7 +5,7 @@ BTC 實時價格監控（常駐版 / 5 秒粒度）
 
 特色
 - 每 5 秒取一次價，5 秒窗口才有真數據可算（GitHub Actions 版做不到）
-- 10 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+150、1分+200、2分+300、3分+400、5分+300、6分+350
+- 12 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+150、1分+200、2分+150、2分+300、3分+200、3分+400、5分+300、6分+350
 - 只推送「上漲」，下跌完全不觸發
 - 全部 critical（手機靜音也會響），8 種 Bark 鈴聲互不重複且都是內建音效
 - 三通道同時推：Bark / ntfy / Discord
@@ -72,7 +72,9 @@ ALERTS = [
     {"key": "30s",   "seconds": 30,  "thresh": 150, "sound": "chime", "group": "30秒劇烈波動", "emoji": "🚨", "label": "30秒",  "word": "急漲", "tags": "rotating_light",   "okx": True},
     {"key": "1m150", "seconds": 60,  "thresh": 150, "sound": "glass", "group": "1分鐘波動",   "emoji": "🔔", "label": "1分鐘", "word": "急漲", "tags": "alarm_clock",      "okx": True},
     {"key": "1m200", "seconds": 60,  "thresh": 200, "sound": "alarm", "group": "1分鐘劇烈波動", "emoji": "🚨", "label": "1分鐘", "word": "猛漲", "tags": "rotating_light",   "okx": True},
+    {"key": "2m150", "seconds": 120, "thresh": 150, "sound": "calypso", "group": "2分鐘上漲",  "emoji": "📈", "label": "2分鐘", "word": "急漲", "tags": "chart_increasing", "okx": True},
     {"key": "2m",    "seconds": 120, "thresh": 300, "sound": "horn",  "group": "2分鐘波動",   "emoji": "📈", "label": "2分鐘", "word": "急漲", "tags": "chart_increasing", "okx": True},
+    {"key": "3m200", "seconds": 180, "thresh": 200, "sound": "tiptoes", "group": "3分鐘上漲",  "emoji": "🚀", "label": "3分鐘", "word": "急漲", "tags": "rocket",           "okx": True},
     {"key": "3m",    "seconds": 180, "thresh": 400, "sound": "bell",  "group": "3分鐘劇烈波動", "emoji": "🚀", "label": "3分鐘", "word": "猛漲", "tags": "rocket",           "okx": True},
     {"key": "5m",    "seconds": 300, "thresh": 300, "sound": "siren", "group": "5分鐘大幅上漲", "emoji": "🌋", "label": "5分鐘", "word": "急漲", "tags": "volcano",          "okx": True},
     {"key": "6m",    "seconds": 360, "thresh": 350, "sound": "submarine", "group": "6分鐘大幅上漲", "emoji": "🛰️", "label": "6分鐘", "word": "急漲", "tags": "satellite",        "okx": True},
@@ -339,7 +341,7 @@ def run(dry_run=False, loop_seconds=None, state_path=None, gap=360):
         if price:
             push_all(
                 "✅ BTC 雲端監控已啟動",
-                "目前價格: ${:,.2f}\n只推上漲，下跌不通知\n10 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+150、1分+200、2分+300、3分+400、5分+300、6分+350".format(price),
+                "目前價格: ${:,.2f}\n只推上漲，下跌不通知\n12 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+150、1分+200、2分+150、2分+300、3分+200、3分+400、5分+300、6分+350".format(price),
                 group="BTC 監控", dry_run=dry_run,
             )
 
@@ -420,8 +422,8 @@ def selftest():
     print("\n[1] 鈴聲與設定檢查")
     sounds = [a["sound"] for a in ALERTS]
     uniq = len(set(sounds)) == len(sounds)
-    ok = ok and uniq and len(ALERTS) == 10
-    print("  " + ("✅" if uniq else "❌") + " 10 條警報、{} 種鈴聲（去重={}）".format(len(set(sounds)), uniq))
+    ok = ok and uniq and len(ALERTS) == 12
+    print("  " + ("✅" if uniq else "❌") + " 12 條警報、{} 種鈴聲（去重={}）".format(len(set(sounds)), uniq))
     over = [a["key"] for a in ALERTS if a["okx"]]
     print("  ✅ 全部 critical（推送層固定 level=critical）")
 
@@ -469,6 +471,8 @@ def selftest():
         ("1分鐘 +220", 60, 220, ["1m150", "1m200"]),
         ("2分鐘 +300", 120, 300, ["2m"]),
         ("3分鐘 +400", 180, 400, ["3m"]),
+        ("2分鐘 +160", 120, 160, ["2m150"]),
+        ("3分鐘 +220", 180, 220, ["3m200"]),
         ("5分鐘 +300", 300, 300, ["5m"]),
         ("6分鐘 +350", 360, 350, ["6m"]),
     ]
