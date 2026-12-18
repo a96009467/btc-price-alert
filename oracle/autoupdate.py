@@ -34,6 +34,7 @@ def log(msg):
 
 
 def fetch():
+    # 先用 API（無快取），失敗（例如匿名額度用完 403）再退回 raw CDN 並帶亂數破快取
     req = urllib.request.Request(API, headers={
         "Accept": "application/vnd.github.raw",
         "User-Agent": "btc-autoupdate/1.0",
@@ -46,7 +47,17 @@ def fetch():
             data = base64.b64decode(d["content"])
         return data
     except Exception as e:
-        log("取 GitHub 失敗: {}".format(e))
+        log("API 取用失敗（{}），改走 raw".format(e))
+
+    try:
+        req2 = urllib.request.Request(
+            RAW + "?v={}".format(int(time.time())),
+            headers={"User-Agent": "btc-autoupdate/1.0", "Cache-Control": "no-cache"},
+        )
+        with urllib.request.urlopen(req2, timeout=20) as r:
+            return r.read()
+    except Exception as e:
+        log("raw 取用也失敗: {}".format(e))
         return None
 
 
