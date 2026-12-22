@@ -81,7 +81,7 @@ ALERTS = [
 ]
 
 # 版本號（供自動更新判斷新舊，每次改條件遞增）
-VERSION = 18
+VERSION = 19
 
 # 歷史保留秒數（最長 6 分鐘窗口 + 120 秒緩衝）
 KEEP_SECONDS = 480
@@ -260,10 +260,10 @@ def word_down(w):
 
 
 def build_title(a, chg, d):
-    """標題：上漲用原本的 emoji/字，下跌換成 📉 與「跌」字，數字取絕對值"""
+    """標題：上漲用原本的 emoji/字並在結尾加 ⬆️，下跌換成 📉＋「跌」字並加 ⬇️，數字取絕對值"""
     if d == "up":
-        return "{} {}{} ${:,.0f}".format(a["emoji"], a["label"], a["word"], chg)
-    return "📉 {}{} ${:,.0f}".format(a["label"], word_down(a["word"]), abs(chg))
+        return "{} {}{} ${:,.0f} ⬆️".format(a["emoji"], a["label"], a["word"], chg)
+    return "📉 {}{} ${:,.0f} ⬇️".format(a["label"], word_down(a["word"]), abs(chg))
 
 
 def build_group(a, d):
@@ -451,9 +451,9 @@ def selftest():
     t_up, t_dn = build_title(a5, 120, "up"), build_title(a5, -120, "dn")
     g_up, g_dn = build_group(a5, "up"), build_group(a5, "dn")
     t50_dn = build_title(a50, -67, "dn")
-    good = t_up == "⚡ 5秒急漲 $120" and t_dn == "📉 5秒急跌 $120" \
+    good = t_up == "⚡ 5秒急漲 $120 ⬆️" and t_dn == "📉 5秒急跌 $120 ⬇️" \
         and g_up == "5秒暴漲" and g_dn == "5秒暴跌" \
-        and t50_dn == "📉 5秒下跌 $67" \
+        and t50_dn == "📉 5秒下跌 $67 ⬇️" \
         and "上跌" not in t50_dn and "上跌" not in t_dn
     ok = ok and good
     print(("  ✅ " if good else "  ❌ ") + "上漲『{}』／下跌『{}』／50檔下跌『{}』／分組『{}』『{}』".format(
@@ -462,12 +462,14 @@ def selftest():
     bad = []
     for a in ALERTS:
         t, g = build_title(a, -a["thresh"], "dn"), build_group(a, "dn")
-        if ("漲" in t) or ("漲" in g) or (not t.startswith("📉")):
-            bad.append((a["key"], t, g))
+        tu = build_title(a, a["thresh"], "up")
+        if ("漲" in t) or ("漲" in g) or (not t.startswith("📉")) \
+           or (not t.endswith("⬇️")) or (not tu.endswith("⬆️")):
+            bad.append((a["key"], t, g, tu))
     good = not bad
     ok = ok and good
     print(("  ✅ " if good else "  ❌ ") + "14 條跌標題／跌分組全檢："
-          + ("無「漲」字、皆以 📉 開頭" if good else str(bad)))
+          + ("無「漲」字、跌以 📉⬇️ 包夾、漲以 ⬆️ 結尾" if good else str(bad)))
 
     print("\n[2] 5 秒 +120 → 短窗全響（50 點與 100 點門檻都滿足，屬正常）")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
