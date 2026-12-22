@@ -7,7 +7,7 @@ BTC 實時價格監控（常駐版 / 5 秒粒度）
 - 每 5 秒取一次價，5 秒窗口才有真數據可算（GitHub Actions 版做不到）
 - 14 條警報：5秒+50、5秒+100、10秒+50、10秒+100、15秒+100、30秒+150、1分+150、1分+200、
   2分+150、2分+300、3分+200、3分+400、5分+300、6分+350
-- 只推送「上漲」，下跌完全不觸發
+- 漲跌雙向：上漲與下跌都推（每個窗口的漲、跌各自獨立武裝，互不干擾）
 - 全部 critical（手機靜音也會響），14 種 Bark 鈴聲互不重複且都是內建音效
 - 雙通道同時推：Bark / Discord
 - 零第三方依賴（只用 Python 標準庫），Windows / Linux / macOS 都能跑
@@ -81,7 +81,7 @@ ALERTS = [
 ]
 
 # 版本號（供自動更新判斷新舊，每次改條件遞增）
-VERSION = 14
+VERSION = 16
 
 # 歷史保留秒數（最長 6 分鐘窗口 + 120 秒緩衝）
 KEEP_SECONDS = 480
@@ -178,13 +178,23 @@ def evaluate(history, price, states, now=None):
         if past is None:
             continue
         chg = price - past
-        st = states.setdefault(a["key"], {"armed": True})
+        # 漲、跌各自一份武裝狀態，互不干擾（大漲不該讓之後的大跌變成啞巴）
+        su = states.setdefault(a["key"] + "|up", {"armed": True})
+        sd = states.setdefault(a["key"] + "|dn", {"armed": True})
+
         if chg >= a["thresh"]:
-            if st["armed"]:
-                st["armed"] = False
-                fired.append((a, past, chg))
-        elif chg < a["thresh"] * REARM_RATIO:
-            st["armed"] = True
+            if su["armed"]:
+                su["armed"] = False
+                fired.append((a, past, chg, "up"))
+        if chg < a["thresh"] * REARM_RATIO:
+            su["armed"] = True
+
+        if chg <= -a["thresh"]:
+            if sd["armed"]:
+                sd["armed"] = False
+                fired.append((a, past, chg, "dn"))
+        if chg > -a["thresh"] * REARM_RATIO:
+            sd["armed"] = True
     return fired
 
 
@@ -240,6 +250,20 @@ def push_all(title, body, sound="bell", group="BTC行情", tags="bell", url=None
 
 
 # ================================ 通知內容 ================================
+
+def build_title(a, chg, d):
+    """標題：上漲用原本的 emoji/字，下跌換成 📉 與「跌」字，數字取絕對值"""
+    if d == "up":
+        return "{} {}{} ${:,.0f}".format(a["emoji"], a["label"], a["word"], chg)
+    return "📉 {}{} ${:,.0f}".format(a["label"], a["word"].replace("漲", "跌"), abs(chg))
+
+
+def build_group(a, d):
+    """Bark 分組：下跌時把「上漲/暴漲」換成「下跌/暴跌」"""
+    if d == "up":
+        return a["group"]
+    return a["group"].replace("上漲", "下跌").replace("暴漲", "暴跌")
+
 
 def build_body(past_label, past_price, now_price, okx_now, okx_past):
     lines = ["{}: ${:,.2f}".format(past_label, past_price)]
@@ -314,16 +338,19 @@ def run(dry_run=False, loop_seconds=None, state_path=None, gap=360):
         states[k] = {"armed": bool(v)}
 
     log("=" * 46)
-    log("BTC 監控啟動（每 {} 秒取價，只推上漲）｜載入歷史 {} 筆{}".format(
+    log("BTC 監控啟動（每 {} 秒取價，漲跌雙向）｜載入歷史 {} 筆{}".format(
         CONFIG["poll_seconds"], len(history), "" if loop_seconds is None else "｜本次跑 {} 秒".format(loop_seconds)))
-    log("警報：" + "、".join("{}+${:.0f}".format(a["label"], a["thresh"]) for a in ALERTS))
+    log("警報：{} 條漲跌雙向｜{}".format(
+        len(ALERTS), "、".join("{}±${:.0f}".format(a["label"], a["thresh"]) for a in ALERTS)))
 
     if first_run and CONFIG["startup_push"]:
         price = get_binance_price() or get_okx_price()
         if price:
             push_all(
                 "✅ BTC 雲端監控已啟動",
-                "目前價格: ${:,.2f}\n只推上漲，下跌不通知\n12 條警報：5秒+100、10秒+100、15秒+100、30秒+150、1分+150、1分+200、2分+150、2分+300、3分+200、3分+400、5分+300、6分+350".format(price),
+                "目前價格: ${:,.2f}\n漲跌雙向（±門檻都會通知）\n{} 條警報：{}".format(
+                    price, len(ALERTS),
+                    "、".join("{}±${:.0f}".format(a["label"], a["thresh"]) for a in ALERTS)),
                 group="BTC 監控", dry_run=dry_run,
             )
 
@@ -348,11 +375,11 @@ def run(dry_run=False, loop_seconds=None, state_path=None, gap=360):
             history.append({"t": t, "binance": p, "okx": okx})
             history = [x for x in history if x["t"] > t - KEEP_SECONDS]
 
-            for a, past, chg in evaluate(history, p, states, t):
+            for a, past, chg, d in evaluate(history, p, states, t):
                 okx_past = price_ago(history, a["seconds"], "okx", t) if okx else None
-                title = "{} {}{} ${:,.0f}".format(a["emoji"], a["label"], a["word"], chg)
+                title = build_title(a, chg, d)
                 body = build_body("{}前".format(a["label"]), past, p, okx, okx_past)
-                push_all(title, body, sound=a["sound"], group=a["group"],
+                push_all(title, body, sound=a["sound"], group=build_group(a, d),
                          tags=a["tags"], dry_run=dry_run)
 
             tick += 1
@@ -395,7 +422,8 @@ def selftest():
     def run_case(name, hist, price, now, expect_keys, preset_states=None):
         nonlocal ok
         states = preset_states or {}
-        fired = [a["key"] for a, _, _ in evaluate(hist, price, states, now)]
+        fired = [a["key"] + ("" if d == "up" else "↓")
+                 for a, _, _, d in evaluate(hist, price, states, now)]
         good = fired == expect_keys
         ok = ok and good
         print(("  ✅ " if good else "  ❌ ") + name + " → 觸發 " + (str(fired) if fired else "無"))
@@ -408,6 +436,16 @@ def selftest():
     print("  " + ("✅" if uniq else "❌") + " 14 條警報、{} 種鈴聲（去重={}）".format(len(set(sounds)), uniq))
     over = [a["key"] for a in ALERTS if a["okx"]]
     print("  ✅ 全部 critical（推送層固定 level=critical）")
+
+    print("\n[1b] 標題與分組格式")
+    a5 = [x for x in ALERTS if x["key"] == "5s"][0]
+    t_up, t_dn = build_title(a5, 120, "up"), build_title(a5, -120, "dn")
+    g_up, g_dn = build_group(a5, "up"), build_group(a5, "dn")
+    good = t_up == "⚡ 5秒急漲 $120" and t_dn == "📉 5秒急跌 $120" \
+        and g_up == "5秒暴漲" and g_dn == "5秒暴跌"
+    ok = ok and good
+    print(("  ✅ " if good else "  ❌ ") + "上漲『{}』／下跌『{}』／分組『{}』『{}』".format(
+        t_up, t_dn, g_up, g_dn))
 
     print("\n[2] 5 秒 +120 → 短窗全響（50 點與 100 點門檻都滿足，屬正常）")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
@@ -429,14 +467,31 @@ def selftest():
     hist, now = mk([(i * 5, 80000) for i in range(117)] + [(117, 80000), (118, 80000), (119, 80000), (120, 80120)])
     run_case("15 秒 +120", hist, 80120, now, ["5s50", "5s", "10s50", "10s", "15s"])
 
-    print("\n[5] 下跌 -120 → 一條都不推")
+    print("\n[5] 小跌 -40（未達 50）→ 不推")
+    hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 79960)])
+    run_case("5 秒 -40", hist, 79960, now, [])
+
+    print("\n[5b] 急跌 -120 → 短窗的跌全部觸發")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 79880)])
-    run_case("5 秒 -120", hist, 79880, now, [])
+    run_case("5 秒 -120", hist, 79880, now,
+             ["5s50↓", "5s↓", "10s50↓", "10s↓", "15s↓"])
+
+    print("\n[5c] 大跌不影響漲的武裝：先 -120 再 +120 仍要響漲")
+    hist2 = hist + [{"t": now + 5, "binance": 80000, "okx": 80000},
+                    {"t": now + 10, "binance": 80000, "okx": 80000},
+                    {"t": now + 15, "binance": 80120, "okx": 80120}]
+    strace = {}
+    down = [a["key"] for a, _, _, d in evaluate(hist, 79880, strace, now) if d == "dn"]
+    up_after = [a["key"] for a, _, _, d in evaluate(hist2, 80120, strace, now + 15) if d == "up"]
+    good = down and "5s" in up_after and "5s50" in up_after
+    ok = ok and good
+    print(("  ✅ " if good else "  ❌ ") + "跌→平→漲 雙向獨立 → 跌觸發 " + str(down[:3])
+          + " ／ 漲再觸發 " + str(up_after))
 
     print("\n[6] 持續上漲不重複響（武裝機制）")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
     states, fired1 = run_case("第一次 +120", hist, 80120, now, ["5s50", "5s", "10s50", "10s", "15s"])
-    fired2 = [a["key"] for a, _, _ in evaluate(hist, 80135, states, now + 5)]
+    fired2 = [a["key"] for a, _, _, _ in evaluate(hist, 80135, states, now + 5)]
     good = fired2 == []
     ok = ok and good
     print(("  ✅ " if good else "  ❌ ") + "第二輪仍在上方 → 不重複推 " + str(fired2))
@@ -445,7 +500,7 @@ def selftest():
     hist2 = hist + [{"t": now + 5, "binance": 80020, "okx": 80020},
                     {"t": now + 10, "binance": 80020, "okx": 80020},
                     {"t": now + 15, "binance": 80145, "okx": 80145}]
-    fired3 = [a["key"] for a, _, _ in evaluate(hist2, 80145, states, now + 15)]
+    fired3 = [a["key"] for a, _, _, _ in evaluate(hist2, 80145, states, now + 15)]
     good = "5s" in fired3
     ok = ok and good
     print(("  ✅ " if good else "  ❌ ") + "回落再衝 → " + str(fired3))
@@ -453,6 +508,8 @@ def selftest():
     print("\n[8] 各窗口門檻（單獨測）")
     cases = [
         ("5秒 +60", 5, 60, ["5s50"]),
+        ("5秒 -60", 5, -60, ["5s50↓"]),
+        ("1分鐘 -220", 60, -220, ["1m150↓", "1m200↓"]),
         ("10秒 +60", 10, 60, ["10s50"]),
         ("30秒 +150", 30, 150, ["30s"]),
         ("1分鐘 +160", 60, 160, ["1m150"]),
@@ -469,7 +526,8 @@ def selftest():
         pts = [(i * 5, base) for i in range(200)]
         hist, now = mk(pts + [(200 * 5, base + chg)])
         states = {}
-        fired = [a["key"] for a, _, _ in evaluate(hist, base + chg, states, now)]
+        fired = [a["key"] + ("" if d == "up" else "↓")
+                 for a, _, _, d in evaluate(hist, base + chg, states, now)]
         good = set(expect).issubset(set(fired))
         ok = ok and good
         print(("  ✅ " if good else "  ❌ ") + name + " → " + str(fired))
