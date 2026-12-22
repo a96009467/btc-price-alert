@@ -81,7 +81,7 @@ ALERTS = [
 ]
 
 # 版本號（供自動更新判斷新舊，每次改條件遞增）
-VERSION = 16
+VERSION = 17
 
 # 歷史保留秒數（最長 6 分鐘窗口 + 120 秒緩衝）
 KEEP_SECONDS = 480
@@ -251,11 +251,19 @@ def push_all(title, body, sound="bell", group="BTC行情", tags="bell", url=None
 
 # ================================ 通知內容 ================================
 
+# 漲→跌的對照表（不能用逐字替換：上漲會變成「上跌」）
+WORD_DN = {"上漲": "下跌", "急漲": "急跌", "猛漲": "猛跌"}
+
+
+def word_down(w):
+    return WORD_DN.get(w, w.replace("漲", "跌"))
+
+
 def build_title(a, chg, d):
     """標題：上漲用原本的 emoji/字，下跌換成 📉 與「跌」字，數字取絕對值"""
     if d == "up":
         return "{} {}{} ${:,.0f}".format(a["emoji"], a["label"], a["word"], chg)
-    return "📉 {}{} ${:,.0f}".format(a["label"], a["word"].replace("漲", "跌"), abs(chg))
+    return "📉 {}{} ${:,.0f}".format(a["label"], word_down(a["word"]), abs(chg))
 
 
 def build_group(a, d):
@@ -439,13 +447,17 @@ def selftest():
 
     print("\n[1b] 標題與分組格式")
     a5 = [x for x in ALERTS if x["key"] == "5s"][0]
+    a50 = [x for x in ALERTS if x["key"] == "5s50"][0]
     t_up, t_dn = build_title(a5, 120, "up"), build_title(a5, -120, "dn")
     g_up, g_dn = build_group(a5, "up"), build_group(a5, "dn")
+    t50_dn = build_title(a50, -67, "dn")
     good = t_up == "⚡ 5秒急漲 $120" and t_dn == "📉 5秒急跌 $120" \
-        and g_up == "5秒暴漲" and g_dn == "5秒暴跌"
+        and g_up == "5秒暴漲" and g_dn == "5秒暴跌" \
+        and t50_dn == "📉 5秒下跌 $67" \
+        and "上跌" not in t50_dn and "上跌" not in t_dn
     ok = ok and good
-    print(("  ✅ " if good else "  ❌ ") + "上漲『{}』／下跌『{}』／分組『{}』『{}』".format(
-        t_up, t_dn, g_up, g_dn))
+    print(("  ✅ " if good else "  ❌ ") + "上漲『{}』／下跌『{}』／50檔下跌『{}』／分組『{}』『{}』".format(
+        t_up, t_dn, t50_dn, g_up, g_dn))
 
     print("\n[2] 5 秒 +120 → 短窗全響（50 點與 100 點門檻都滿足，屬正常）")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
