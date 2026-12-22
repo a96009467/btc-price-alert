@@ -62,7 +62,7 @@ CONFIG = {
 
 TZ = timezone(timedelta(hours=8))
 
-# 警報表：seconds=回看秒數, thresh=上漲門檻(USDT), sound=Bark 內建鈴聲(互不重複)
+# 警報表：seconds=回看秒數, thresh=門檻(USDT，漲跌雙向共用同一門檻), sound=Bark 內建鈴聲(互不重複)
 ALERTS = [
     {"key": "5s50",  "seconds": 5,   "thresh": 50,  "sound": "up",      "group": "5秒小幅上漲", "emoji": "🔼", "label": "5秒",   "word": "上漲", "tags": "up",              "okx": True},
     {"key": "5s",    "seconds": 5,   "thresh": 100, "sound": "keys",  "group": "5秒暴漲",    "emoji": "⚡", "label": "5秒",   "word": "急漲", "tags": "zap",              "okx": True},
@@ -81,11 +81,11 @@ ALERTS = [
 ]
 
 # 版本號（供自動更新判斷新舊，每次改條件遞增）
-VERSION = 17
+VERSION = 18
 
 # 歷史保留秒數（最長 6 分鐘窗口 + 120 秒緩衝）
 KEEP_SECONDS = 480
-# 重新武裝比例：漲幅回落到門檻的這個比例以下，才會允許下一次同類型警報
+# 重新武裝比例：漲/跌幅回落到門檻的這個比例以內，才會允許下一次同向警報
 REARM_RATIO = 0.6
 
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "btc_live.log")
@@ -170,7 +170,7 @@ def price_ago(history, seconds, field="binance", now=None):
 
 
 def evaluate(history, price, states, now=None):
-    """回傳本輪應觸發的 [(alert, 過去價, 漲幅)]；只判斷上漲"""
+    """回傳本輪應觸發的 [(alert, 過去價, 漲跌幅, "up"/"dn")]；漲跌都判斷"""
     now = time.time() if now is None else now
     fired = []
     for a in ALERTS:
@@ -458,6 +458,16 @@ def selftest():
     ok = ok and good
     print(("  ✅ " if good else "  ❌ ") + "上漲『{}』／下跌『{}』／50檔下跌『{}』／分組『{}』『{}』".format(
         t_up, t_dn, t50_dn, g_up, g_dn))
+
+    bad = []
+    for a in ALERTS:
+        t, g = build_title(a, -a["thresh"], "dn"), build_group(a, "dn")
+        if ("漲" in t) or ("漲" in g) or (not t.startswith("📉")):
+            bad.append((a["key"], t, g))
+    good = not bad
+    ok = ok and good
+    print(("  ✅ " if good else "  ❌ ") + "14 條跌標題／跌分組全檢："
+          + ("無「漲」字、皆以 📉 開頭" if good else str(bad)))
 
     print("\n[2] 5 秒 +120 → 短窗全響（50 點與 100 點門檻都滿足，屬正常）")
     hist, now = mk([(i * 5, 80000) for i in range(120)] + [(120, 80120)])
